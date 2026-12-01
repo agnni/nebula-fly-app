@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-hud-enter {
+  animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Scrollbar sutil estilo HUD */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050914;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 255, 136, 0.5);
+}
+
+/* Popup oscuro personalizado para el Mapa Táctico */
+.nebula-popup .leaflet-popup-content-wrapper {
+  background: rgba(9, 17, 36, 0.96) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(0, 255, 136, 0.45) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75) !important;
+  backdrop-filter: blur(12px);
+}
+
+.nebula-popup .leaflet-popup-tip {
+  background: rgba(9, 17, 36, 0.96) !important;
+  border: 1px solid rgba(0, 255, 136, 0.35) !important;
+}
+
+.nebula-popup .leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  padding: 6px 8px !important;
+}
+
+.nebula-popup .leaflet-popup-close-button:hover {
+  color: #00ff88 !important;
+}
+
+/* Optimización táctil para móvil en el spot */
+@media (max-width: 640px) {
+  input, select, textarea {
+    font-size: 16px !important; /* Evita auto-zoom en iPhone al tocar buscadores */
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
