@@ -203,19 +203,20 @@ export default function SpotMap({
   return (
     <div className="space-y-3">
       <div className="relative h-[470px] w-full overflow-hidden rounded-2xl border border-sky-400/20 shadow-2xl">
-        {/* BARRA DE HERRAMIENTAS IZQUIERDA */}
-        <div className="absolute left-12 top-3 z-[1000] flex flex-wrap items-center gap-1.5 rounded-xl border border-white/15 bg-[#050914]/90 p-1.5 backdrop-blur-md">
+        {/* BARRA DE HERRAMIENTAS (MARCAR SPOT / DISTANCIA / ÁREA) */}
+        <div className="absolute left-3 top-14 sm:left-12 sm:top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setToolMode('pin')}
-            className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:px-2.5 sm:text-xs font-extrabold transition ${
               toolMode === 'pin'
                 ? 'bg-[#00FF88] text-[#050914]'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <MapPin className="h-3.5 w-3.5" />
-            Marcar Spot
+            <span>Spot</span>
+            <span className="hidden sm:inline">/ Pin</span>
           </button>
           <button
             type="button"
@@ -223,14 +224,15 @@ export default function SpotMap({
               setToolMode('distance');
               setMeasurePts([]);
             }}
-            className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:px-2.5 sm:text-xs font-extrabold transition ${
               toolMode === 'distance'
                 ? 'bg-[#00FF88] text-[#050914]'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <Ruler className="h-3.5 w-3.5" />
-            Distancia & Perfil
+            <span>Distancia</span>
+            <span className="hidden md:inline">& Perfil</span>
           </button>
           <button
             type="button"
@@ -238,23 +240,23 @@ export default function SpotMap({
               setToolMode('area');
               setMeasurePts([]);
             }}
-            className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] sm:px-2.5 sm:text-xs font-extrabold transition ${
               toolMode === 'area'
                 ? 'bg-[#00FF88] text-[#050914]'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
             <Pentagon className="h-3.5 w-3.5" />
-            Área
+            <span>Área</span>
           </button>
         </div>
 
-        {/* SELECTOR DE CAPAS DERECHA */}
-        <div className="absolute right-3 top-3 z-[1000] flex flex-wrap items-center gap-1 rounded-xl border border-white/15 bg-[#050914]/90 p-1.5 backdrop-blur-md">
+        {/* SELECTOR DE CAPAS SUPERIOR DERECHA */}
+        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-[1000] flex max-w-[calc(100%-3.5rem)] sm:max-w-none items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setShowSpotsLayer(!showSpotsLayer)}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] sm:text-[11px] font-bold transition ${
               showSpotsLayer ? 'bg-[#00FF88]/20 text-[#00FF88]' : 'text-slate-400'
             }`}
           >
@@ -262,35 +264,36 @@ export default function SpotMap({
             Spots
           </button>
 
-          <div className="mx-1 h-4 w-px bg-white/15" />
+          <div className="mx-0.5 h-4 w-px shrink-0 bg-white/15" />
 
-          <Layers className="ml-1 h-3.5 w-3.5 text-sky-400" />
+          <Layers className="hidden sm:block ml-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
           {[
-            { id: 'street', label: 'Callejero' },
-            { id: 'topo', label: 'Topográfico' },
-            { id: 'hybrid', label: 'Híbrido' },
+            { id: 'street', label: 'Callejero', short: 'Mapa' },
+            { id: 'topo', label: 'Topográfico', short: 'Topo' },
+            { id: 'hybrid', label: 'Híbrido', short: 'Híbrido' },
           ].map((layer) => (
             <button
               key={layer.id}
               type="button"
               onClick={() => setMapStyle(layer.id as MapStyle)}
-              className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+              className={`shrink-0 rounded-lg px-2 py-1 text-[10px] sm:text-[11px] font-bold transition ${
                 mapStyle === layer.id
                   ? 'bg-sky-400 text-[#050914]'
                   : 'text-slate-300 hover:bg-white/10'
               }`}
             >
-              {layer.label}
+              <span className="sm:hidden">{layer.short}</span>
+              <span className="hidden sm:inline">{layer.label}</span>
             </button>
           ))}
         </div>
 
         {/* TELEMETRÍA FLOTANTE DE MEDICIÓN */}
         {(toolMode === 'distance' || toolMode === 'area') && (
-          <div className="absolute bottom-4 left-4 z-[1000] flex items-center gap-3 rounded-xl border border-[#00FF88]/40 bg-[#050914]/95 px-4 py-2.5 text-xs text-white shadow-xl">
-            <div>
+          <div className="absolute bottom-10 sm:bottom-4 left-3 sm:left-4 z-[1000] flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl border border-[#00FF88]/40 bg-[#050914]/95 px-3.5 py-2 text-xs text-white shadow-xl">
+            <div className="min-w-0">
               {toolMode === 'distance' ? (
-                <span>
+                <span className="block truncate">
                   📏 Distancia:{' '}
                   <strong className="text-[#00FF88]">
                     {totalDistance >= 1000
@@ -300,7 +303,7 @@ export default function SpotMap({
                   ({measurePts.length} pts)
                 </span>
               ) : (
-                <span>
+                <span className="block truncate">
                   📐 Área:{' '}
                   <strong className="text-[#00FF88]">
                     {areaSqM >= 10000
@@ -310,7 +313,7 @@ export default function SpotMap({
                   ({measurePts.length} vértices)
                 </span>
               )}
-              <p className="text-[10px] text-slate-400">Haz clic en el mapa para trazar puntos</p>
+              <p className="text-[10px] text-slate-400">Toca el mapa para agregar puntos</p>
             </div>
             {measurePts.length > 0 && (
               <button
@@ -320,7 +323,7 @@ export default function SpotMap({
                   setElevations([]);
                 }}
                 title="Borrar todos los puntos"
-                className="rounded-lg bg-red-950/80 p-1.5 text-red-300 hover:bg-red-900"
+                className="shrink-0 rounded-lg bg-red-950/80 p-1.5 text-red-300 hover:bg-red-900"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
