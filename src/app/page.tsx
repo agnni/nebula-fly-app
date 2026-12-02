@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { supabase } from './lib/supabase';
+import { DICT, type Lang } from './lib/i18n';
 import type { SpotItem } from './components/SpotMap';
 import WeatherPreFlight from './components/WeatherPreFlight';
 import FieldTools from './components/FieldTools';
@@ -1084,7 +1085,13 @@ export default function NebulaFlyHome() {
   const [password, setPassword] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [showUpdatePasswordModal, setShowUpdatePasswordModal] = useState(false);
-  const [selectedLegacyId, setSelectedLegacyId] = useState('NEW');
+  const [authLang, setAuthLang] = useState<Lang>('es');
+  const authText = DICT[authLang].auth;
+  const [recoveringPilot, setRecoveringPilot] = useState(false);
+  const [claimCode, setClaimCode] = useState('');
+  const [generatedCode, setGeneratedCode] = useState('');
+  const [generatingCode, setGeneratingCode] = useState(false);
+  const [profileRequired, setProfileRequired] = useState(false);
   const [newPilotName, setNewPilotName] = useState('');
   const [newPilotTag, setNewPilotTag] = useState('');
   const [newPilotDrone, setNewPilotDrone] = useState('');
@@ -1182,18 +1189,13 @@ export default function NebulaFlyHome() {
     if (regsRes.data) setRegulations(regsRes.data);
     if (regFbRes.data) setRegFeedbacks(regFbRes.data);
 
-    const unclaimed = loadedPilots.filter((p) => !p.auth_user_id);
-    if (unclaimed.length > 0) {
-      setSelectedLegacyId(unclaimed[0].legacy_id);
-    } else {
-      setSelectedLegacyId('NEW');
-    }
-
     const user = sessionRes.data.session?.user || null;
     setCurrentUser(user);
     if (user) {
       const matched = loadedPilots.find((p) => p.auth_user_id === user.id) || null;
       setCurrentPilot(matched);
+      setProfileRequired(!matched && !pilotsRes.error);
+      if (!matched && !pilotsRes.error) setShowAuthModal(true);
       if (matched) {
         const [likesRes, favsRes] = await Promise.all([
           supabase.from('post_likes').select('post_id').eq('pilot_id', matched.id),
@@ -1204,6 +1206,7 @@ export default function NebulaFlyHome() {
       }
     } else {
       setCurrentPilot(null);
+      setProfileRequired(false);
       setMyLikedPostIds([]);
       setFavoriteSpotIds([]);
     }
@@ -1537,58 +1540,62 @@ export default function NebulaFlyHome() {
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading) return;
     setAuthError('');
     setAuthSuccess('');
     setAuthLoading(true);
-
-    if (authTab === 'reset') {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin,
-      });
-      if (error) {
-        setAuthError(error.message);
-      } else {
-        setAuthSuccess('Te enviamos un enlace a tu correo para restablecer tu contraseña.');
-      }
-      setAuthLoading(false);
-      return;
-    }
-
-    if (authTab === 'login') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        setAuthError(error.message);
-      } else {
+    try {
+      if (profileRequired) {
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) throw new Error('Authentication required');
+        const result = recoveringPilot
+          ? await supabase.rpc('redeem_pilot_claim_code', { p_code: claimCode.trim() })
+          : await supabase.rpc('claim_or_create_pilot', {
+              p_legacy_id: 'NEW', p_nombre_piloto: newPilotName.trim(),
+              p_drone_principal: newPilotDrone, p_especialidad: 'Freestyle & Cinematic',
+              p_instagram: newPilotInsta,
+            });
+        if (result.error) throw result.error;
+        setClaimCode('');
+        if (!recoveringPilot && newPilotTag.trim()) {
+          const { error } = await supabase.from('pilots').update({ tag_piloto: newPilotTag.trim() }).eq('auth_user_id', user.id);
+          if (error) alert(authText.tagFailure);
+        }
         setShowAuthModal(false);
         await loadAllData();
+        return;
       }
-    } else {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) {
-        setAuthError(error.message);
-      } else if (data.user) {
-        const { error: claimErr } = await supabase.rpc('claim_or_create_pilot', {
-          p_legacy_id: selectedLegacyId,
-          p_nombre_piloto: newPilotName,
-          p_drone_principal: newPilotDrone,
-          p_especialidad: 'Freestyle & Cinematic',
-          p_instagram: newPilotInsta,
-        });
-        if (claimErr) {
-          setAuthError(claimErr.message);
-        } else {
-          if (newPilotTag.trim()) {
-            await supabase
-              .from('pilots')
-              .update({ tag_piloto: newPilotTag.trim() })
-              .eq('auth_user_id', data.user.id);
-          }
-          setShowAuthModal(false);
-          await loadAllData();
-        }
+      if (authTab === 'reset') {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        if (error) throw error;
+        setAuthSuccess(authText.emailSent);
+        return;
       }
+      const { data, error } = authTab === 'login'
+        ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password });
+      if (error) throw error;
+      setPassword('');
+      if (!data.session) { setAuthSuccess(authText.emailConfirm); return; }
+      setShowAuthModal(false);
+      await loadAllData();
+    } catch {
+      setAuthError(authText.failure);
+    } finally {
+      setAuthLoading(false);
     }
-    setAuthLoading(false);
+  };
+
+  const handleGenerateClaimCode = async (pilot: Pilot) => {
+    if (generatingCode || currentPilot?.role !== 'admin' || pilot.auth_user_id || pilot.role !== 'pilot') return;
+    setGeneratingCode(true);
+    setGeneratedCode('');
+    try {
+      const { data, error } = await supabase.rpc('generate_pilot_claim_code', { p_pilot_id: pilot.id });
+      if (error || typeof data !== 'string') throw new Error('Code unavailable');
+      setGeneratedCode(data);
+    } catch { alert(authText.failure); }
+    finally { setGeneratingCode(false); }
   };
 
   const handleConfirmNewPassword = async (e: React.FormEvent) => {
@@ -1607,6 +1614,10 @@ export default function NebulaFlyHome() {
     await supabase.auth.signOut();
     setCurrentUser(null);
     setCurrentPilot(null);
+    setProfileRequired(false);
+    setClaimCode('');
+    setGeneratedCode('');
+    setShowAuthModal(false);
     setActiveTab('ranking');
   };
 
@@ -1833,7 +1844,6 @@ export default function NebulaFlyHome() {
   const pendingVideos = videoPosts.filter((v) => v.estado === 'pendiente');
   const approvedVideos = videoPosts.filter((v) => v.estado === 'aprobado');
   const totalAdminPending = pendingSubmissions.length + pendingVideos.length + regFeedbacks.length;
-  const unclaimedPilots = pilots.filter((p) => !p.auth_user_id);
 
   // Set real de trucos aprobados del piloto logueado (IRL + SIM)
   const myApprovedSubIds = new Set(
@@ -3003,6 +3013,9 @@ export default function NebulaFlyHome() {
                               <td className="px-3 py-3 font-bold text-cyan-400">{pilotSpotsCount}</td>
                               <td className="px-3 py-3 font-bold text-violet-400">{pilotVidsCount}</td>
                               <td className="px-4 py-3 text-right">
+                                {!p.auth_user_id && p.role === 'pilot' && (
+                                  <button disabled={generatingCode} onClick={() => handleGenerateClaimCode(p)} className="mr-2 rounded-lg bg-emerald-900/50 px-2 py-1 text-xs text-emerald-300">{authText.generate}</button>
+                                )}
                                 {isOwner ? (
                                   <span className="text-[11px] font-bold text-amber-400">
                                     Admin Principal
@@ -4720,166 +4733,71 @@ export default function NebulaFlyHome() {
         </div>
       )}
 
-      {/* MODAL 1: LOGIN / REGISTRO / RECUPERAR CONTRASEÑA */}
+      {generatedCode && currentPilot?.role === 'admin' && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#091124] p-6 text-white space-y-3">
+            <p>{authText.generated}</p><p className="break-all font-mono select-all">{generatedCode}</p>
+            <button className="mr-4 text-emerald-300" onClick={async () => { try { await navigator.clipboard.writeText(generatedCode); alert(authText.copied); } catch { alert(authText.failure); } }}>{authText.copy}</button>
+            <button onClick={() => setGeneratedCode('')}>{authText.dismiss}</button>
+          </div>
+        </div>
+      )}
       {showAuthModal && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="animate-hud-enter w-full max-w-md rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-white">Acceso Pilotos Nebula Fly</h3>
-              <button onClick={() => setShowAuthModal(false)} className="text-slate-400 hover:text-white">
-                <X className="h-5 w-5" />
-              </button>
+          <div className="animate-hud-enter w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-extrabold text-white">{profileRequired ? authText.complete : authText.title}</h3>
+              <button type="button" className="text-xs text-emerald-300" onClick={() => setAuthLang(authLang === 'es' ? 'en' : 'es')}>{authLang === 'es' ? 'EN' : 'ES'}</button>
+              <button disabled={authLoading} onClick={() => { setShowAuthModal(false); setClaimCode(''); }} className="text-slate-400"><X className="h-5 w-5" /></button>
             </div>
-
-            <div className="mt-4 grid grid-cols-3 rounded-xl bg-[#050914] p-1">
-              <button
-                onClick={() => {
-                  setAuthTab('login');
-                  setAuthError('');
-                  setAuthSuccess('');
-                }}
-                className={`rounded-lg py-1.5 text-xs font-bold ${
-                  authTab === 'login' ? 'bg-[#00FF88] text-[#050914]' : 'text-slate-400'
-                }`}
-              >
-                Iniciar Sesión
-              </button>
-              <button
-                onClick={() => {
-                  setAuthTab('register');
-                  setAuthError('');
-                  setAuthSuccess('');
-                }}
-                className={`rounded-lg py-1.5 text-xs font-bold ${
-                  authTab === 'register' ? 'bg-[#00FF88] text-[#050914]' : 'text-slate-400'
-                }`}
-              >
-                Registrarme
-              </button>
-              <button
-                onClick={() => {
-                  setAuthTab('reset');
-                  setAuthError('');
-                  setAuthSuccess('');
-                }}
-                className={`rounded-lg py-1.5 text-xs font-bold ${
-                  authTab === 'reset' ? 'bg-amber-400 text-black' : 'text-slate-400'
-                }`}
-              >
-                Recuperar
-              </button>
-            </div>
-
+            {!profileRequired && <div className="mt-4 grid grid-cols-3 rounded-xl bg-[#050914] p-1">
+              {(['login', 'register', 'reset'] as const).map(tab => <button key={tab} disabled={authLoading} onClick={() => { setAuthTab(tab); setAuthError(''); setAuthSuccess(''); }} className={`rounded-lg py-1.5 text-xs font-bold ${authTab === tab ? 'bg-[#00FF88] text-[#050914]' : 'text-slate-400'}`}>{authText[tab]}</button>)}
+            </div>}
             <form onSubmit={handleAuth} className="mt-4 space-y-3">
-              <div>
-                <label className="text-xs text-slate-400">Correo electrónico</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
-                  placeholder="piloto@nebulafly.com"
-                />
-              </div>
-
-              {authTab !== 'reset' && (
-                <div>
-                  <label className="text-xs text-slate-400">Contraseña (mín. 6 caracteres)</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
-                    placeholder="••••••"
-                  />
-                </div>
-              )}
-
-              {authTab === 'register' && (
-                <>
-                  <div>
-                    <label className="text-xs text-slate-400">
-                      Perfiles disponibles sin vincular ({unclaimedPilots.length}):
-                    </label>
-                    <select
-                      value={selectedLegacyId}
-                      onChange={(e) => setSelectedLegacyId(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
-                    >
-                      {unclaimedPilots.map((p) => (
-                        <option key={p.legacy_id} value={p.legacy_id}>
-                          {p.nombre_piloto} ({p.xp_total} XP)
-                        </option>
-                      ))}
-                      <option value="NEW">+ Soy piloto nuevo (crear perfil desde 0)</option>
-                    </select>
-                  </div>
-
-                  {selectedLegacyId === 'NEW' && (
+              {!profileRequired ? <>
+                <label className="text-xs text-slate-400">{authText.email}</label>
+                <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" />
+                {authTab !== 'reset' && <><label className="text-xs text-slate-400">{authText.password}</label><input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" /></>}
+              </> : <>
+                <select disabled={authLoading} value={recoveringPilot ? 'recover' : 'new'} onChange={e => { setRecoveringPilot(e.target.value === 'recover'); setClaimCode(''); setAuthError(''); }} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white"><option value="new">{authText.new}</option><option value="recover">{authText.recover}</option></select>
+                {recoveringPilot ? <input type="text" required minLength={64} maxLength={64} pattern="[0-9a-fA-F]{64}" autoComplete="off" spellCheck={false} placeholder={authText.code} value={claimCode} onChange={e => setClaimCode(e.target.value.trim())} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" /> : (
                     <div className="space-y-2 rounded-xl border border-white/10 bg-[#050914] p-3">
                       <input
                         type="text"
-                        required
-                        placeholder="Tu Nombre"
+                        required maxLength={80}
+                        placeholder={authText.name}
                         value={newPilotName}
                         onChange={(e) => setNewPilotName(e.target.value)}
                         className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-2 text-xs text-white"
                       />
                       <input
                         type="text"
-                        placeholder="Tag / Callsign de Piloto (opcional)"
+                        placeholder={authText.tag}
                         value={newPilotTag}
                         onChange={(e) => setNewPilotTag(e.target.value)}
                         className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-2 text-xs text-white"
                       />
                       <input
                         type="text"
-                        placeholder="Drone Principal (ej. 5” Freestyle, Avata 2)"
+                        placeholder={authText.drone}
                         value={newPilotDrone}
                         onChange={(e) => setNewPilotDrone(e.target.value)}
                         className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-2 text-xs text-white"
                       />
                       <input
                         type="url"
-                        placeholder="Link Instagram (opcional)"
+                        placeholder={authText.instagram}
                         value={newPilotInsta}
                         onChange={(e) => setNewPilotInsta(e.target.value)}
                         className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-2 text-xs text-white"
                       />
                     </div>
-                  )}
-                </>
-              )}
-
-              {authError && (
-                <div className="flex items-center gap-2 rounded-lg bg-red-950/50 p-2.5 text-xs text-red-300">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  {authError}
-                </div>
-              )}
-
-              {authSuccess && (
-                <div className="rounded-lg bg-emerald-950/60 p-2.5 text-xs text-[#00FF88]">
-                  {authSuccess}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full rounded-xl bg-[#00FF88] py-2.5 text-sm font-extrabold text-[#050914] hover:bg-[#33ff9f] disabled:opacity-50"
-              >
-                {authLoading
-                  ? 'Procesando...'
-                  : authTab === 'login'
-                  ? 'Entrar a mi perfil'
-                  : authTab === 'register'
-                  ? 'Crear cuenta y vincular'
-                  : 'Enviar enlace de recuperación'}
-              </button>
+                )}
+                <button type="button" disabled={authLoading} onClick={handleLogout} className="text-xs text-slate-400">{authText.signout}</button>
+              </>}
+              {authError && <div role="alert" className="rounded-lg bg-red-950/50 p-2.5 text-xs text-red-300">{authError}</div>}
+              {authSuccess && <div role="status" className="rounded-lg bg-emerald-950/60 p-2.5 text-xs text-[#00FF88]">{authSuccess}</div>}
+              <button type="submit" disabled={authLoading} className="w-full rounded-xl bg-[#00FF88] py-2.5 text-sm font-extrabold text-[#050914] disabled:opacity-50">{authLoading ? authText.busy : profileRequired ? authText.complete : authText[authTab]}</button>
             </form>
           </div>
         </div>
