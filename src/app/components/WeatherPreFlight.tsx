@@ -36,16 +36,33 @@ const WEATHER_CODES: Record<number, { label: string; icon: string }> = {
   63: { label: 'Lluvia moderada', icon: '🌧️' },
   65: { label: 'Lluvia intensa', icon: '⛈️' },
   80: { label: 'Chubascos', icon: '🌦️' },
+  55: {label: 'Llovizna intensa', icon: '🌧️'},
+  56: {label: 'Llovizna helada ligera', icon: '🌧️'},
+  57: {label: 'Llovizna helada intensa', icon: '🌧️'},
+  66: {label: 'Lluvia helada ligera', icon: '🌧️'},
+  67: {label: 'Lluvia helada intensa', icon: '🌧️'},
+  71: {label: 'Nieve ligera', icon: '❄️'},
+  73: {label: 'Nieve moderada', icon: '❄️'},
+  75: {label: 'Nieve intensa', icon: '❄️'},
+  77: {label: 'Granos de nieve', icon: '❄️'},
+  81: {label: 'Chubascos moderados', icon: '🌧️'},
+  82: {label: 'Chubascos violentos', icon: '🌧️'},
+  85: {label: 'Chubascos de nieve', icon: '❄️'},
+  86: {label: 'Chubascos de nieve intensos', icon: '❄️'},
+  96: {label: 'Tormenta con granizo', icon: '⛈️'},
+  99: {label: 'Tormenta con granizo intenso', icon: '⛈️'},
   95: { label: 'Tormenta eléctrica', icon: '⛈️' },
 };
 
 function getWindColor(ms: number) {
+  if (!Number.isFinite(ms)) return 'text-slate-400';
   if (ms < 5) return 'text-[#00ff88]';
   if (ms < 8.5) return 'text-amber-400';
   return 'text-rose-400';
 }
 
 function getWindCardinal(deg: number) {
+  if (!Number.isFinite(deg)) return '—';
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   return dirs[Math.round(deg / 45) % 8];
 }
@@ -53,32 +70,36 @@ function getWindCardinal(deg: number) {
 export default function WeatherPreFlight({
   spots = [],
   initialCoords = null,
-  initialLabel = 'Ocoyoacac, Estado de México',
+  initialLabel = '',
 }: WeatherPreFlightProps) {
-  const [coords, setCoords] = useState({
-    lat: initialCoords?.lat ?? 19.2671,
-    lon: initialCoords?.lng ?? -99.4544,
-    label: initialLabel || 'Ocoyoacac, Estado de México',
-  });
+  type Location = {lat:number; lon:number; label:string};
+  const validLocation = (v:any): v is Location => !!v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat)<=90 && Math.abs(v.lon)<=180 && typeof v.label==='string';
+  const [coords, setCoords] = useState<Location | null>(null);
+  const [locationReady, setLocationReady] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+  const locationVersion = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState<GeoSuggestion[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchingGeo, setSearchingGeo] = useState(false);
 
+  const [units,setUnits] = useState({wind:'m/s',temp:'°C',alt:'m'});
+  useEffect(()=>{try{const u=JSON.parse(localStorage.getItem('nebula-weather-units')||'null');if(u && ['m/s','km/h','mph','kt'].includes(u.wind)&&['°C','°F'].includes(u.temp)&&['m','ft'].includes(u.alt))setUnits(u);}catch{}},[]);
   const [weather, setWeather] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (initialCoords?.lat && initialCoords?.lng) {
-      setCoords({
-        lat: initialCoords.lat,
-        lon: initialCoords.lng,
-        label: initialLabel || `${initialCoords.lat.toFixed(4)}, ${initialCoords.lng.toFixed(4)}`,
-      });
-    }
+    const target = initialCoords ? {lat:initialCoords.lat,lon:initialCoords.lng,label:initialLabel || `${initialCoords.lat}, ${initialCoords.lng}`} : null;
+    if (validLocation(target)) {locationVersion.current++;setCoords(target);}
+    else {try {const saved=JSON.parse(localStorage.getItem('nebula-weather-location-v2') || 'null');if(validLocation(saved))setCoords(saved);}catch{}}
+    setLocationReady(true);
   }, [initialCoords?.lat, initialCoords?.lng, initialLabel]);
+  useEffect(() => {
+    if(locationReady && coords) try {localStorage.setItem('nebula-weather-location-v2',JSON.stringify(coords));}catch{}
+  }, [locationReady,coords]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -116,50 +137,64 @@ export default function WeatherPreFlight({
         isSpot: true,
       }));
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSearchingGeo(true);
       try {
-        const res = await fetch(`/api/weather?action=search&q=${encodeURIComponent(searchQuery)}`);
+        const res = await fetch(`/api/weather?action=search&q=${encodeURIComponent(searchQuery)}`, {signal:controller.signal});
         const data = await res.json();
+        if (controller.signal.aborted) return;
         setSuggestions([...matchingSpots, ...(data.results || [])]);
         setShowDropdown(true);
       } catch {
+        if (controller.signal.aborted) return;
         setSuggestions(matchingSpots);
         if (matchingSpots.length > 0) setShowDropdown(true);
       } finally {
-        setSearchingGeo(false);
+        if (!controller.signal.aborted) setSearchingGeo(false);
       }
     }, 280);
 
-    return () => clearTimeout(timer);
+    return () => {clearTimeout(timer);controller.abort();};
   }, [searchQuery, spots]);
 
   const fetchWeather = async (lat: number, lon: number) => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current=controller;
+    setWeather(null);
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/weather?lat=${lat}&lon=${lon}`);
+      const res = await fetch(`/api/weather?lat=${lat}&lon=${lon}`, {signal:controller.signal});
       const data = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok || data.error) {
         setErrorMsg(data.error || 'No se pudieron cargar los datos del clima.');
       } else {
         setWeather(data);
       }
     } catch {
+      if (controller.signal.aborted) return;
       setErrorMsg('Error de conexión con el servidor de telemetría.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!coords) {setWeather(null);setLoading(false);return;}
     fetchWeather(coords.lat, coords.lon);
-  }, [coords.lat, coords.lon]);
+    return () => requestRef.current?.abort();
+  }, [coords?.lat, coords?.lon]);
 
   const handleUseMyLocation = () => {
-    if (!navigator.geolocation) return;
+    setGpsError('');
+    const version=++locationVersion.current;
+    if (!navigator.geolocation) {setGpsError('GPS no disponible. Busca una ciudad.');return;}
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if(version!==locationVersion.current)return;
         setCoords({
           lat: Number(pos.coords.latitude.toFixed(4)),
           lon: Number(pos.coords.longitude.toFixed(4)),
@@ -167,40 +202,37 @@ export default function WeatherPreFlight({
         });
         setSearchQuery('');
       },
-      () => alert('Activa el permiso de ubicación en tu navegador.')
+      () => {if(version===locationVersion.current)setGpsError('No se pudo obtener tu ubicación. Busca una ciudad o revisa los permisos.');},
+      {timeout:12000,maximumAge:60000,enableHighAccuracy:false}
     );
   };
 
   const handleSelectCity = (item: GeoSuggestion) => {
+    locationVersion.current++;setGpsError('');
     const fullName = [item.name, item.admin1, item.country].filter(Boolean).join(', ');
     setCoords({ lat: item.latitude, lon: item.longitude, label: fullName });
-    setSearchQuery(fullName);
+    setSearchQuery('');
     setShowDropdown(false);
   };
 
-  const cur = weather?.current;
-  const windSpeed = cur?.wind_speed_10m ?? 0;
-  const gusts = cur?.wind_gusts_10m ?? 0;
-  const precip = cur?.precipitation ?? 0;
-  const temp = cur?.temperature_2m ?? 20;
-  const dewPoint = cur?.dew_point_2m ?? 10;
-  const visibilityKm = ((cur?.visibility ?? 10000) / 1000).toFixed(1);
-  const dewSpread = temp - dewPoint;
-  const kpIndex = weather?.kpIndex ?? 2;
-  const densityAltFt = weather?.densityAltFt ?? 0;
-
-  const checks = {
-    wind: windSpeed < 6 && gusts < 9,
-    visibility: (cur?.visibility ?? 10000) >= 5000,
-    precip: precip === 0,
-    battery: temp >= 10 && temp <= 38,
-    fog: dewSpread > 2.5,
-    densityAlt: densityAltFt < 8000,
-    solar: kpIndex < 5,
-  };
-
-  const isDanger = precip > 0.2 || gusts >= 11 || windSpeed >= 8.5;
-  const hasWarning = !isDanger && Object.values(checks).some((v) => !v);
+  const active = !!coords && weather?.requested?.lat === coords.lat && weather?.requested?.lon === coords.lon;
+  const cur = active ? weather.current : null;
+  const n = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+  const fmt = (v: unknown, digits=1) => Number.isFinite(n(v)) ? n(v).toFixed(digits) : '—';
+  const windSpeed=n(cur?.wind_speed_10m), gusts=n(cur?.wind_gusts_10m), precip=n(cur?.precipitation), temp=n(cur?.temperature_2m), dewPoint=n(cur?.dew_point_2m);
+  const visibilityKm=fmt(n(cur?.visibility)/1000), dewSpread=temp-dewPoint, kpIndex=n(weather?.kpIndex), densityAltFt=n(weather?.densityAltFt);
+  const w = (v:unknown) => fmt(n(v)*(({'m/s':1,'km/h':3.6,'mph':2.236936,'kt':1.943844} as Record<string,number>)[units.wind]||1));
+  const temperature = (v:unknown) => fmt(units.temp==='°F'?n(v)*1.8+32:n(v));
+  const altitude = (v:unknown) => fmt(n(v)*(units.alt==='ft'?1/0.3048:1),0);
+  const hours:any[] = active && Array.isArray(weather?.hourly)?weather.hourly:[];
+  const series = [{key:'wind10m',label:'10 m',color:'#00ff88'},{key:'wind80m',label:'80 m',color:'#38bdf8'},{key:'wind120m',label:'120 m',color:'#a78bfa'},{key:'gusts',label:'Ráfagas',color:'#fbbf24'}];
+  const ymax=Math.max(10,...hours.flatMap(h=>series.map(a=>n(h[a.key])).filter(Number.isFinite)));
+  const comparisonWarning = weather?.weatherComparison?.status !== 'consistent';
+  const favorable=hours.filter(h=>{const day=weather?.daily?.find((d:any)=>d.date===h.dateTime?.slice(0,10));return !weather?.weatherStale && !comparisonWarning && h.dateTime>=(cur?.time||'~') && day?.sunrise && day?.sunset && h.dateTime>=day.sunrise && h.dateTime<day.sunset && [h.wind10m,h.wind80m,h.wind120m,h.gusts,h.precipProb].every(v=>Number.isFinite(n(v))) && Math.max(h.wind10m,h.wind80m,h.wind120m,h.gusts)<5 && h.precipProb<=10;});
+  const checks = {wind:windSpeed<5 && gusts<5, visibility:n(cur?.visibility)>=5000, precip:precip===0, battery:temp>=10 && temp<=38, fog:dewSpread>2.5, densityAlt:densityAltFt<8000, solar:kpIndex<5 && !weather?.kpStale};
+  const incomplete = Boolean(weather?.weatherStale || weather?.kpStale || comparisonWarning) || ![windSpeed,gusts,precip,temp,dewPoint,n(cur?.visibility),kpIndex,densityAltFt,n(cur?.weather_code)].every(Number.isFinite);
+  const isDanger=precip>0.2 || gusts>=11 || windSpeed>=8.5 || [95,96,99,56,57,66,67].includes(cur?.weather_code);
+  const hasWarning=!isDanger && (incomplete || Object.values(checks).some(v=>!v));
 
   return (
     <div className="space-y-5 animate-hud-enter">
@@ -256,7 +288,8 @@ export default function WeatherPreFlight({
               Usar GPS
             </button>
             <button
-              onClick={() => fetchWeather(coords.lat, coords.lon)}
+              disabled={!coords || loading}
+              onClick={() => coords && fetchWeather(coords.lat, coords.lon)}
               className="p-2.5 rounded-xl bg-[#050811] hover:bg-[#00ff88]/10 border border-white/10 hover:border-[#00ff88]/40 text-slate-300 hover:text-[#00ff88] transition-all"
               title="Actualizar telemetría"
             >
@@ -267,30 +300,34 @@ export default function WeatherPreFlight({
 
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
           <MapPin className="w-3.5 h-3.5 text-[#00ff88]" />
-          <span className="font-semibold text-slate-200">{coords.label}</span>
+          <span className="font-semibold text-slate-200">{coords?.label || 'Selecciona una ubicación'}</span>
           <span className="font-mono text-slate-500">
-            ({coords.lat.toFixed(4)}, {coords.lon.toFixed(4)})
+            {coords && `(${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)})`}
           </span>
         </div>
       </div>
 
+      {gpsError && <p role="status" className="text-amber-300 text-sm">{gpsError}</p>}
+      {locationReady && !coords && <p className="p-5 text-slate-300">Busca una ciudad o usa GPS para consultar el clima de tu zona. La última ubicación se guarda únicamente en este navegador.</p>}
+      {coords && <button className="text-xs text-slate-400 underline" onClick={()=>{locationVersion.current++;requestRef.current?.abort();setCoords(null);setWeather(null);setErrorMsg(null);try{localStorage.removeItem('nebula-weather-location-v2');}catch{}}}>Olvidar ubicación guardada</button>}
       {/* ESTADO DE CARGA O ERROR */}
       {loading && !weather ? (
         <div className="p-12 text-center text-slate-300 bg-[#090f1d]/90 rounded-2xl border border-[#00ff88]/20">
           <RefreshCw className="w-6 h-6 animate-spin text-[#00ff88] mx-auto mb-2" />
-          Sincronizando sensores meteorológicos y actividad solar...
+          Consultando modelos meteorológicos y actividad geomagnética...
         </div>
       ) : errorMsg && !weather ? (
         <div className="p-8 text-center bg-[#090f1d]/90 rounded-2xl border border-rose-500/40 text-rose-300 space-y-3">
           <p className="font-semibold">{errorMsg}</p>
           <button
-            onClick={() => fetchWeather(coords.lat, coords.lon)}
+            disabled={!coords || loading}
+              onClick={() => coords && fetchWeather(coords.lat, coords.lon)}
             className="px-4 py-2 rounded-xl bg-[#00ff88] text-[#050811] font-bold text-xs uppercase"
           >
             Reintentar conexión
           </button>
         </div>
-      ) : weather && (
+      ) : active && weather && (
         <>
           {/* BANNER ESTADO DEL LANZAMIENTO */}
           <div
@@ -312,10 +349,10 @@ export default function WeatherPreFlight({
               )}
               <div>
                 <p className="text-[11px] uppercase tracking-widest opacity-80 font-bold text-slate-300">
-                  Estado del Lanzamiento Pre-Vuelo
+                  Evaluación orientativa · no autoriza vuelo
                 </p>
                 <p className="text-xl font-black tracking-tight text-white">
-                  {isDanger ? 'NO VOLAR — CONDICIONES CRÍTICAS' : hasWarning ? 'ATENCIÓN — REVISAR ALERTAS' : 'ÓPTIMO PARA DESPEGUE'}
+                  {isDanger ? 'NO VOLAR — CONDICIONES CRÍTICAS' : hasWarning ? (incomplete ? 'DATOS INCOMPLETOS — VERIFICAR' : 'ATENCIÓN — REVISAR ALERTAS') : 'SIN ALERTAS EN LOS UMBRALES DE REFERENCIA'}
                 </p>
               </div>
             </div>
@@ -327,8 +364,8 @@ export default function WeatherPreFlight({
                 { label: 'Lluvia', ok: checks.precip },
                 { label: 'Batería', ok: checks.battery },
                 { label: 'Niebla/Lente', ok: checks.fog },
-                { label: 'Density Alt', ok: checks.densityAlt },
-                { label: 'GPS/Solar', ok: checks.solar },
+                { label: 'Altitud de densidad', ok: checks.densityAlt },
+                { label: 'Geomagnetismo', ok: checks.solar },
               ].map((pill) => (
                 <span
                   key={pill.label}
@@ -344,25 +381,34 @@ export default function WeatherPreFlight({
             </div>
           </div>
 
+          <div className="bg-[#090f1d] rounded-xl p-4 text-xs text-slate-300 space-y-2">
+            <p>{weather.weatherSource || 'Open-Meteo'} · {weather.weatherStale ? 'DATOS ANTERIORES — verificar' : 'Datos del modelo'} · hora local: {cur?.time || '—'} ({weather.timezone || '—'}). Kp {weather.kpSource || 'sin fuente'}: {weather.kpTime || 'no disponible'} {weather.kpStale ? '(registro anterior)' : ''}. Consulta: {weather.retrievedAt ? new Date(weather.retrievedAt).toLocaleString('es-MX',{timeZone:weather.timezone || 'UTC'}) : '—'}.</p>
+            <p className="text-xs text-slate-300">Contraste de modelos (mismo proveedor): {weather.weatherComparison?.status==='consistent'?'Sin discrepancias según umbrales orientativos':weather.weatherComparison?.status==='disagreement'?'Discrepancia: revisar viento y temperatura':weather.weatherComparison?.status==='fallback'?'Modelo GFS de respaldo; contraste no disponible':'Contraste no disponible'}. {Number.isFinite(weather.weatherComparison?.windDelta)?`Diferencia de viento: ${w(weather.weatherComparison.windDelta)} ${units.wind}. `:''}{Number.isFinite(weather.weatherComparison?.tempDelta)?`Diferencia térmica: ${fmt(weather.weatherComparison.tempDelta*(units.temp==='°F'?1.8:1))} ${units.temp}.`:''}</p>
+            <p>Umbrales orientativos generales, no límites de aeronave. Comprueba el entorno real y el manual de tu equipo.</p>
+            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: presión, densidad y altitud</summary><p>AMSL es altitud sobre el nivel medio del mar; AGL es altura sobre el terreno. La presión de superficie corresponde a la elevación del modelo. La densidad se estima con presión, temperatura y humedad; la altitud de densidad es su equivalente en atmósfera estándar, no altura de vuelo. Aire menos denso puede reducir el margen de empuje.</p><p>Densidad: {fmt(weather.density,3)} kg/m³ · Altitud de presión: {fmt(weather.pressureAltM,0)} m.</p></details>
+            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: viento, visibilidad y lluvia</summary><p>La dirección indica de dónde sopla el viento. Las ráfagas son máximos breves; los niveles AGL son estimaciones del modelo y no representan turbulencia local. La probabilidad de lluvia no es intensidad ni porcentaje de tiempo. La visibilidad modelada no garantiza contacto visual con el dron.</p></details>
+            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: punto de rocío, baterías y Kp</summary><p>Resta el punto de rocío a la temperatura del aire: una diferencia pequeña indica proximidad a saturación, no certeza de condensación. La temperatura ambiente no equivale a temperatura de batería. Kp mide actividad geomagnética planetaria, no precisión GNSS local.</p></details>
+            <p><a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a className="underline" href="https://www.swpc.noaa.gov/" target="_blank" rel="noreferrer">NOAA SWPC</a> · <a className="underline" href="https://kp.gfz.de/en/" target="_blank" rel="noreferrer">GFZ Potsdam</a></p>
+          </div>
           {/* GRID PRINCIPAL */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* TELEMETRÍA ATMOSFÉRICA */}
             <div className="lg:col-span-2 bg-[#090f1d]/95 border border-white/10 rounded-2xl p-5">
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-2xl">{WEATHER_CODES[cur?.weather_code]?.icon || '🌤️'}</span>
+                  <span className="text-2xl">{WEATHER_CODES[cur?.weather_code]?.icon || '—'}</span>
                   <div>
                     <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#00ff88] text-[#050811]">
                       Clima Actual
                     </span>
                     <h3 className="text-base font-bold text-white mt-1">
-                      {WEATHER_CODES[cur?.weather_code]?.label || 'Condición estable'}
+                      {WEATHER_CODES[cur?.weather_code]?.label || 'Condición no disponible'}
                     </h3>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-3xl font-black text-[#00ff88]">{temp.toFixed(1)}°C</span>
-                  <p className="text-xs text-slate-400">Sensación {cur?.apparent_temperature?.toFixed(1)}°C</p>
+                  <span className="text-3xl font-black text-[#00ff88]">{temperature(temp)}{units.temp}</span>
+                  <p className="text-xs text-slate-400">Sensación {temperature(cur?.apparent_temperature)}{units.temp}</p>
                 </div>
               </div>
 
@@ -370,12 +416,12 @@ export default function WeatherPreFlight({
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Velocidad del viento</span>
                   <span className={`font-mono font-bold ${getWindColor(windSpeed)}`}>
-                    {windSpeed.toFixed(1)} m/s {getWindCardinal(cur?.wind_direction_10m ?? 0)} ({cur?.wind_direction_10m}°)
+                    {w(windSpeed)} {units.wind} {getWindCardinal(n(cur?.wind_direction_10m))} ({cur?.wind_direction_10m}°)
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Ráfagas de viento</span>
-                  <span className={`font-mono font-bold ${getWindColor(gusts)}`}>{gusts.toFixed(1)} m/s</span>
+                  <span className={`font-mono font-bold ${getWindColor(gusts)}`}>{w(gusts)} {units.wind}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Visibilidad</span>
@@ -383,12 +429,12 @@ export default function WeatherPreFlight({
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Precipitación</span>
-                  <span className="font-mono font-semibold text-slate-200">{precip} mm</span>
+                  <span className="font-mono font-semibold text-slate-200">{fmt(precip)} mm</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Punto de rocío</span>
                   <span className={`font-mono font-semibold ${dewSpread <= 2.5 ? 'text-rose-400' : 'text-slate-200'}`}>
-                    {dewPoint.toFixed(1)}°C {dewSpread <= 2.5 ? '(Riesgo lente)' : ''}
+                    {temperature(dewPoint)}{units.temp} {dewSpread <= 2.5 ? '(Riesgo lente)' : ''}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
@@ -396,13 +442,13 @@ export default function WeatherPreFlight({
                   <span className="font-mono text-slate-200">{cur?.relative_humidity_2m}% / {cur?.cloud_cover}%</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Presión barométrica</span>
+                  <span className="text-slate-400">Presión de superficie</span>
                   <span className="font-mono text-slate-200">{cur?.surface_pressure} hPa</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Riesgo de batería LiPo</span>
                   <span className={`font-semibold ${checks.battery ? 'text-[#00ff88]' : 'text-amber-400'}`}>
-                    {temp < 10 ? 'Precalentar LiPo' : temp > 38 ? 'Riesgo térmico' : 'Rango normal'}
+                    {!Number.isFinite(temp) ? 'Sin datos' : temp < 10 ? 'Revisar límites en frío' : temp > 38 ? 'Revisar límites térmicos' : 'Sin alerta orientativa'}
                   </span>
                 </div>
               </div>
@@ -417,18 +463,18 @@ export default function WeatherPreFlight({
                 <div className="mt-3 space-y-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Elevación Terreno</span>
-                    <span className="font-mono text-white font-semibold">{weather.elevationM} m AMSL</span>
+                    <span className="font-mono text-white font-semibold">{altitude(weather.elevationM)} {units.alt} AMSL</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Density Altitude</span>
-                    <span className={`font-mono font-bold ${densityAltFt > 8000 ? 'text-amber-400' : 'text-[#00ff88]'}`}>
-                      {densityAltFt} ft ({weather.densityAltM} m)
+                    <span className="text-slate-400">Altitud de densidad</span>
+                    <span className={`font-mono font-bold ${!Number.isFinite(densityAltFt) || densityAltFt >= 8000 ? 'text-amber-400' : 'text-[#00ff88]'}`}>
+                      {altitude(weather.densityAltM)} {units.alt}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Índice Kp Solar (GPS)</span>
-                    <span className={`font-mono font-bold ${kpIndex >= 5 ? 'text-rose-400' : 'text-[#00ff88]'}`}>
-                      Kp {kpIndex.toFixed(1)} — {kpIndex >= 5 ? 'Alerta Solar' : 'GPS Estable'}
+                    <span className="text-slate-400">Actividad geomagnética Kp</span>
+                    <span className={`font-mono font-bold ${!Number.isFinite(kpIndex) || weather.kpStale ? 'text-amber-400' : kpIndex >= 5 ? 'text-rose-400' : 'text-[#00ff88]'}`}>
+                      Kp {fmt(kpIndex)} · {weather.kpStale ? 'Anterior' : Number.isFinite(kpIndex) ? (kpIndex >= 5 ? 'Elevado' : 'Bajo 5') : 'No disponible'}
                     </span>
                   </div>
                 </div>
@@ -461,13 +507,19 @@ export default function WeatherPreFlight({
             </div>
           </div>
 
+          <div className="bg-[#090f1d] border border-white/10 rounded-2xl p-4 space-y-4">
+            <div className="flex flex-wrap gap-3 items-center text-xs"><strong>Unidades</strong>{(['wind','temp','alt'] as const).map(k=><select key={k} aria-label={k} className="bg-[#050811] text-white border border-white/20 rounded p-2" value={units[k]} onChange={e=>{const u={...units,[k]:e.target.value};setUnits(u);try{localStorage.setItem('nebula-weather-units',JSON.stringify(u));}catch{}}}>{(k==='wind'?['m/s','km/h','mph','kt']:k==='temp'?['°C','°F']:['m','ft']).map(v=><option key={v}>{v}</option>)}</select>)}</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%, 280px),1fr))",gap:16,alignItems:"center",minWidth:0}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:12,minWidth:0}}><svg viewBox="0 0 120 120" width="120" height="120" style={{display:"block",width:"clamp(120px, 12vw, 160px)",height:"auto",maxWidth:"100%",flexShrink:0}} role="img" aria-label="Dirección de procedencia del viento"><circle cx="60" cy="60" r="40" fill="none" stroke="#64748b"/><g fill="#cbd5e1" fontSize="10" textAnchor="middle"><text x="60" y="12">N</text><text x="110" y="64">E</text><text x="60" y="116">S</text><text x="10" y="64">O</text></g>{Number.isFinite(n(cur?.wind_direction_10m))&&<g transform={`rotate(${cur.wind_direction_10m} 60 60)`}><path d="M60 22 L70 65 L60 57 L50 65 Z" fill="#00ff88"/></g>}</svg><div style={{minWidth:0,fontSize:13}}><strong>Viento desde {getWindCardinal(n(cur?.wind_direction_10m))}{Number.isFinite(n(cur?.wind_direction_10m)) ? ` (${Math.round(n(cur?.wind_direction_10m))}°)` : ""}</strong><p>{w(windSpeed)} {units.wind} · Ráfagas {w(gusts)} {units.wind}</p></div></div>
+            <div style={{minWidth:0,width:"100%",maxWidth:600,margin:"0 auto"}}><h3 className="font-bold">Evolución del viento · {units.wind}</h3><svg viewBox="0 0 340 160" width="340" height="160" style={{display:"block",width:"100%",height:"auto",maxHeight:220}} role="img" aria-label="Pronóstico de viento por altura">{[0,.5,1].map(f=><g key={f}><line x1="35" x2="330" y1={130-f*110} y2={130-f*110} stroke="#334155"/><text x="2" y={134-f*110} fontSize="9" fill="#cbd5e1">{w(ymax*f)}</text></g>)}{series.map(a=><g key={a.key}>{hours.map((h,i)=>i>0&&Number.isFinite(n(h[a.key]))&&Number.isFinite(n(hours[i-1][a.key]))?<line key={i} x1={35+(i-1)*295/Math.max(1,hours.length-1)} x2={35+i*295/Math.max(1,hours.length-1)} y1={130-n(hours[i-1][a.key])/ymax*110} y2={130-n(h[a.key])/ymax*110} stroke={a.color} strokeWidth="2"/>:null)}</g>)}{hours.map((h,i)=>i%3===0?<text key={i} x={35+i*295/Math.max(1,hours.length-1)} y="150" fill="#cbd5e1" fontSize="9">{h.time}</text>:null)}</svg><div className="flex flex-wrap gap-3 text-xs">{series.map(a=><span key={a.key} style={{color:a.color}}>{a.label}</span>)}</div></div></div>
+            <h3 className="font-bold">Horas meteorológicas candidatas</h3><p className="text-xs text-slate-300">{favorable.length?favorable.map(h=>h.time).join(' · '):'Sin horas que cumplan los criterios o datos insuficientes.'} Horas locales de inicio, no autorización de vuelo. Criterios: luz solar, viento y ráfagas inferiores a 5 m/s, lluvia ≤10%. Verifica el resto de riesgos y el entorno.</p>
+          </div>
           {/* WIND AT ALTITUDE FORECAST */}
           <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-5 overflow-x-auto">
             <div className="flex items-center justify-between mb-3">
               <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#00ff88] text-[#050811]">
-                Wind at Altitude Forecast (AGL)
+                Viento por altura (AGL)
               </span>
-              <span className="text-[11px] text-slate-400">Velocidades en m/s • Alturas sobre el suelo</span>
+              <span className="text-[11px] text-slate-400">Velocidades en {units.wind} • Alturas sobre el suelo</span>
             </div>
 
             <table className="w-full text-left border-collapse text-xs">
@@ -485,11 +537,11 @@ export default function WeatherPreFlight({
                 {weather.hourly?.map((h: any) => (
                   <tr key={h.time} className="hover:bg-[#00ff88]/[0.04]">
                     <td className="py-2 px-2 text-slate-200 font-semibold sticky left-0 bg-[#090f1d] z-10">{h.time}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind10m)}`}>{h.wind10m.toFixed(1)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind80m)}`}>{h.wind80m.toFixed(1)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind120m)}`}>{h.wind120m.toFixed(1)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.gusts)}`}>{h.gusts.toFixed(1)}</td>
-                    <td className="py-2 px-2 text-slate-300">{h.precipProb}%</td>
+                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind10m)}`}>{w(h.wind10m)}</td>
+                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind80m)}`}>{w(h.wind80m)}</td>
+                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind120m)}`}>{w(h.wind120m)}</td>
+                    <td className={`py-2 px-2 font-bold ${getWindColor(h.gusts)}`}>{w(h.gusts)}</td>
+                    <td className="py-2 px-2 text-slate-300">{fmt(h.precipProb,0)}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -514,7 +566,7 @@ export default function WeatherPreFlight({
               </thead>
               <tbody className="divide-y divide-white/5">
                 {weather.daily?.map((d: any) => {
-                  const info = WEATHER_CODES[d.code] || { label: 'Variable', icon: '⛅' };
+                  const info = WEATHER_CODES[d.code] || { label: 'Sin clasificar', icon: '—' };
                   const dayLabel = new Date(d.date + 'T12:00:00').toLocaleDateString('es-MX', {
                     weekday: 'short',
                     day: 'numeric',
@@ -525,15 +577,15 @@ export default function WeatherPreFlight({
                       <td className="py-2.5 px-2 font-semibold text-white capitalize sticky left-0 bg-[#090f1d] z-10 whitespace-nowrap">{dayLabel}</td>
                       <td className="py-2.5 px-2 text-slate-300">{info.icon} {info.label}</td>
                       <td className="py-2.5 px-2 font-mono text-slate-200">
-                        {d.tempMin.toFixed(1)}° / {d.tempMax.toFixed(1)}°C
+                        {temperature(d.tempMin)}° / {temperature(d.tempMax)}{units.temp}
                       </td>
                       <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.windMax)}`}>
-                        {d.windMax.toFixed(1)} m/s
+                        {w(d.windMax)} {units.wind}
                       </td>
                       <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.gustsMax)}`}>
-                        {d.gustsMax.toFixed(1)} m/s
+                        {w(d.gustsMax)} {units.wind}
                       </td>
-                      <td className="py-2.5 px-2 font-mono text-slate-300">{d.precipProb}%</td>
+                      <td className="py-2.5 px-2 font-mono text-slate-300">{fmt(d.precipProb,0)}%</td>
                     </tr>
                   );
                 })}

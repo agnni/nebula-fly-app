@@ -3474,7 +3474,8 @@ export default function NebulaFlyHome() {
         ) : mode === 'tools' ? (
           <div className="animate-hud-enter">
             <FieldTools
-              pilots={pilots}
+             pilots={pilots}
+              currentPilotId={currentPilot?.id ?? null}
               currentPilotName={
                 currentPilot
                   ? currentPilot.tag_piloto

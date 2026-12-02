@@ -5,19 +5,20 @@ import { supabase } from '../lib/supabase';
 import {
   BatteryCharging,
   Timer,
-  Radio,
   CheckSquare,
   RotateCcw,
   Play,
   Pause,
   Flag,
-  Zap,
   UserPlus,
   Trophy,
   Trash2,
   Wifi,
   Share2,
 } from 'lucide-react';
+import BatteryCalculator from './BatteryCalculator';
+import VtxCoordinator, { type Reservation } from './VtxCoordinator';
+import { ANALOG_CHANNELS, type VtxChannel } from '../lib/vtxCatalog';
 
 type PilotOption = {
   id: string;
@@ -29,56 +30,77 @@ type RacerSession = {
   id: string;
   name: string;
   laps: number[];
+  guest?: boolean;
 };
 
 export default function FieldTools({
   pilots = [],
   currentPilotName = 'Yo (Piloto)',
+  currentPilotId = null,
 }: {
   pilots?: PilotOption[];
   currentPilotName?: string;
+  currentPilotId?: string | null;
 }) {
   // SALA EN VIVO (SUPABASE REALTIME)
-  const [roomCode, setRoomCode] = useState<string>('NEBULA-01');
-  const [roomInput, setRoomInput] = useState<string>('NEBULA-01');
+  const [roomCode, setRoomCode] = useState<string>('');
+  const [roomInput, setRoomInput] = useState<string>('');
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
 
-  // 1. CONTADOR DE BATERÍAS LIPO
-  const [packCount, setPackCount] = useState<number>(6);
-  const [cellType, setCellType] = useState<'1S' | '2S' | '4S' | '6S'>('6S');
-  const [usedPacks, setUsedPacks] = useState<boolean[]>(Array(6).fill(false));
-
+  // 1. INVENTARIO PERSONAL LIPO (local, independiente de la sala)
+  const cellTypes = ['1S','2S','3S','4S','5S','6S','8S'] as const;
+  type CellType = typeof cellTypes[number];
+  type PackStatus = 'ready' | 'used' | 'charging' | 'retired';
+  type Pack = { status: PackStatus; flights: number };
+  type Inventory = Record<CellType, Pack[]>;
+  const freshPack = (): Pack => ({status:'ready', flights:0});
+  const freshInventory = (): Inventory => ({'1S':[], '2S':[], '3S':[], '4S':[], '5S':[], '6S':Array.from({length:6},freshPack), '8S':[]});
+  const storageKey = `nebula-lipo-v1:${currentPilotId || 'guest'}`;
+  const [inventory, setInventory] = useState<Inventory>(freshInventory);
+  const [cellType, setCellType] = useState<CellType>('6S');
+  const [loadedKey, setLoadedKey] = useState('');
+  const [storageWarning, setStorageWarning] = useState('');
+  const [quantityInput, setQuantityInput] = useState('');
+  useEffect(() => {
+    let next = freshInventory();
+    setStorageWarning('');
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        for (const type of cellTypes) {
+          if (!Array.isArray(saved[type])) throw new Error('Invalid inventory');
+          next[type] = saved[type].slice(0,100).map((pack: Pack) => {
+            if (!pack || !['ready','used','charging','retired'].includes(pack.status) || !Number.isSafeInteger(pack.flights) || pack.flights < 0) throw new Error('Invalid pack');
+            return {status:pack.status, flights:pack.flights};
+          });
+        }
+      }
+    } catch { next = freshInventory(); setStorageWarning('No se pudo recuperar el inventario local.'); }
+    setInventory(next); setCellType('6S'); setQuantityInput(''); setLoadedKey(storageKey);
+  }, [storageKey]);
+  useEffect(() => {
+    if (loadedKey !== storageKey) return;
+    try { localStorage.setItem(storageKey, JSON.stringify(inventory)); }
+    catch { setStorageWarning('No se pudo guardar el inventario en este navegador.'); }
+  }, [inventory, loadedKey, storageKey]);
+  const packs = inventory[cellType];
+  const packCount = packs.length;
+  const totalPacks = Object.values(inventory).reduce((n, list) => n+list.length,0);
+  const totalFlights = Object.values(inventory).reduce((n,list)=>n+list.reduce((sum,p)=>sum+p.flights,0),0);
+  const readyCount = packs.filter(p=>p.status==='ready').length;
   const updatePackCount = (next: number) => {
-    const clamped = Math.max(1, Math.min(16, next));
-    setPackCount(clamped);
-    setUsedPacks((prev) => {
-      const copy = [...prev];
-      while (copy.length < clamped) copy.push(false);
-      return copy.slice(0, clamped);
-    });
+    if (!Number.isFinite(next)) return;
+    const count = Math.max(0,Math.min(100,Math.trunc(next)));
+    if (count < packCount && !confirm('¿Retirar las últimas baterías? Se eliminará su historial de vuelos.')) return;
+    setInventory(prev=>({...prev,[cellType]:Array.from({length:count},(_,i)=>prev[cellType][i] || freshPack())}));
+    setQuantityInput('');
   };
-
-  const togglePack = (idx: number) => {
-    setUsedPacks((prev) => prev.map((v, i) => (i === idx ? !v : v)));
+  const changePack = (idx:number,status:PackStatus) => {
+    setInventory(prev=>({...prev,[cellType]:prev[cellType].map((p,i)=>i!==idx ? p : {status,flights:p.flights+(p.status==='ready' && status==='used' ? 1 : 0)})}));
   };
-
-  const flownCount = usedPacks.filter(Boolean).length;
-
-  // 2. CALCULADORA RÁPIDA DE VOLTAJE POR CELDA
-  const [calcCells, setCalcCells] = useState<number>(6);
-  const [totalVoltage, setTotalVoltage] = useState<string>('22.8');
-  const parsedV = parseFloat(totalVoltage) || 0;
-  const perCell = calcCells > 0 ? parsedV / calcCells : 0;
-
-  const getCellHealth = (v: number) => {
-    if (v <= 0) return { label: 'Ingresa voltaje', color: 'text-slate-400' };
-    if (v >= 4.22) return { label: 'LiHV Full (4.35V max)', color: 'text-cyan-300' };
-    if (v >= 4.15) return { label: '100% Cargada', color: 'text-[#00FF88]' };
-    if (v >= 3.85) return { label: 'Buena carga de vuelo', color: 'text-emerald-300' };
-    if (v >= 3.78) return { label: 'Storage / Media carga', color: 'text-sky-300' };
-    if (v >= 3.55) return { label: 'Aterrizar pronto', color: 'text-amber-300' };
-    return { label: '⚠️ Voltaje crítico (Daño LiPo)', color: 'text-red-400' };
-  };
+  const statusLabels: Record<PackStatus,string> = {ready:'Lista',used:'Volada',charging:'Cargando',retired:'Fuera de servicio'};
+  const statusColors: Record<PackStatus,string> = {ready:'border-[#00FF88]/40 bg-[#00FF88]/10 text-[#00FF88]',used:'border-red-500/40 bg-red-950/35 text-red-300',charging:'border-amber-400/40 bg-amber-400/10 text-amber-300',retired:'border-slate-500/40 bg-slate-800 text-slate-400'};
 
   // 3. CRONÓMETRO & LAP TIMER MULTIPILOTO
   const [racers, setRacers] = useState<RacerSession[]>([
@@ -94,84 +116,77 @@ export default function FieldTools({
   const startTimeRef = useRef<number | null>(null);
 
   // 4. COORDINADOR DE FRECUENCIAS RACEBAND 5.8GHz
-  const [busyChannels, setBusyChannels] = useState<string[]>(['R1', 'R4']);
 
-  // SINCRONIZACIÓN REALTIME CON SUPABASE
-  const pushRoomState = async (
-    nextChannels: string[],
-    nextRacers: RacerSession[],
-    targetRoom = roomCode
-  ) => {
-    await supabase.from('spot_sessions').upsert({
-      room_code: targetRoom,
-      vtx_occupied: nextChannels,
-      lap_board: nextRacers,
-      updated_at: new Date().toISOString(),
-    });
+
+  const [room, setRoom] = useState<{room_code: string; owner_pilot_id: string; revision: number; closed_at: string | null; lap_board: RacerSession[]; vtx_occupied: string[]; vtx_reservations: Record<string,string>; vtx_details?: Record<string,VtxChannel & {power:string}>} | null>(null);
+  const [invite, setInvite] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const lock = useRef(false);
+  const scope = useRef(roomCode);
+  scope.current = roomCode;
+  const localRacers = racers;
+
+  const host = room?.owner_pilot_id === currentPilotId;
+  const blocked = !!roomCode && (!room || !liveConnected || !!room.closed_at);
+  const apply = (value: typeof room) => {
+    if (!value || value.room_code !== scope.current) return;
+    setRoom(old => old && old.room_code === value.room_code && old.revision > value.revision ? old : value);
   };
-
+  const disconnect = () => { scope.current = ''; setRoomCode(''); setRoom(null); setInvite(''); setLiveConnected(false); handleResetTimer(); setActiveRacerId('me'); };
+  useEffect(() => { disconnect(); }, [currentPilotId]);
   useEffect(() => {
-    let isMounted = true;
-    const cleanCode = roomCode.trim().toUpperCase() || 'NEBULA-01';
-
-    const initRoom = async () => {
-      const { data } = await supabase
-        .from('spot_sessions')
-        .select('*')
-        .eq('room_code', cleanCode)
-        .maybeSingle();
-
-      if (!isMounted) return;
-
-      if (data) {
-        if (Array.isArray(data.vtx_occupied)) {
-          setBusyChannels(data.vtx_occupied as string[]);
-        }
-        if (Array.isArray(data.lap_board) && data.lap_board.length > 0) {
-          setRacers(data.lap_board as RacerSession[]);
-        }
-      } else {
-        await supabase.from('spot_sessions').upsert({
-          room_code: cleanCode,
-          vtx_occupied: ['R1', 'R4'],
-          lap_board: [{ id: 'me', name: currentPilotName, laps: [] }],
-        });
-      }
-      setLiveConnected(true);
+    if (!roomCode || !currentPilotId) return;
+    let alive = true;
+    let reading = false;
+    const refresh = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const {data, error} = await supabase.from('spot_sessions').select('*').eq('room_code', roomCode).maybeSingle();
+        if (!alive) return;
+        if (error) { setError(error.message); setLiveConnected(false); return; }
+        if (!data) { disconnect(); setError('Sala no disponible / Room unavailable'); return; }
+        apply(data);
+      } finally { reading = false; }
     };
-
-    initRoom();
-
-    const channel = supabase
-      .channel(`spot-room-${cleanCode}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'spot_sessions',
-          filter: `room_code=eq.${cleanCode}`,
-        },
-        (payload) => {
-          const row = payload.new as any;
-          if (!row) return;
-          if (Array.isArray(row.vtx_occupied)) {
-            setBusyChannels(row.vtx_occupied);
-          }
-          if (Array.isArray(row.lap_board) && row.lap_board.length > 0) {
-            setRacers(row.lap_board);
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      isMounted = false;
-      setLiveConnected(false);
-      supabase.removeChannel(channel);
-    };
-  }, [roomCode]);
-
+    const channel = supabase.channel(`spot-room-${roomCode}`).on('postgres_changes', {event:'UPDATE', schema:'public', table:'spot_sessions', filter:`room_code=eq.${roomCode}`}, () => { void refresh(); }).subscribe(status => { if (!alive) return; setLiveConnected(status === 'SUBSCRIBED'); if (status === 'SUBSCRIBED') void refresh(); });
+    void refresh();
+    const interval = setInterval(refresh, 15000);
+    return () => { alive = false; clearInterval(interval); void supabase.removeChannel(channel); };
+  }, [roomCode, currentPilotId]);
+  const perform = async (fn: () => Promise<void>) => {
+    if (lock.current) return false;
+    lock.current = true; setPending(true); setError('');
+    try { await fn(); return true; } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
+    finally { lock.current = false; setPending(false); }
+  };
+  const enter = (create: boolean) => perform(async () => {
+    const {data,error} = create ? await supabase.rpc('nebula_create_room') : await supabase.rpc('nebula_join_room',{p_room_code:roomInput.trim().toUpperCase()});
+    if (error) throw new Error(error.message);
+    if (typeof data !== 'string') throw new Error('Invalid room');
+    handleResetTimer(); setActiveRacerId(currentPilotId || 'me'); setRoom(null); setInvite(''); setRoomCode(data); setRoomInput('');
+  });
+  const getInvite = (rotate: boolean) => perform(async () => {
+    const {data,error} = await supabase.rpc('nebula_room_invite',{p_room_code:roomCode,p_rotate:rotate});
+    if (error) throw new Error(error.message);
+    setInvite(data);
+  });
+  const action = (name: string, payload: Record<string,unknown> = {}) => perform(async () => {
+    const {data,error} = await supabase.rpc('nebula_room_action',{p_room_code:roomCode,p_action:name,p_payload:payload});
+    if (error) throw new Error(error.message);
+    if (name === 'leave_room') disconnect(); else apply(data);
+    if (name === 'kick_member' || name === 'close_room') setInvite('');
+  });
+  const displayRacers = roomCode ? room?.lap_board || [] : localRacers;
+  const sharedReservations: Reservation[] = Object.entries(room?.vtx_reservations || {}).map(([id, ownerId]) => {
+    const detail = room?.vtx_details?.[id];
+    const channel: VtxChannel = detail ? {...detail, id} : ANALOG_CHANNELS.find(c => c.id === id) || {id, system:'custom', label:id, centerMHz:null, bandwidthMHz:null};
+    return {channel, ownerId, pilot: displayRacers.find(r => r.id === ownerId)?.name || pilots.find(p => p.id === ownerId)?.nombre_piloto || 'Piloto', power:detail?.power || 'N/D'};
+  });
+  useEffect(() => {
+    if (!displayRacers.some(r => r.id === activeRacerId)) { handleResetTimer(); setActiveRacerId(displayRacers[0]?.id || 'me'); }
+  }, [displayRacers, activeRacerId]);
   useEffect(() => {
     setRacers((prev) =>
       prev.map((r) => (r.id === 'me' ? { ...r, name: currentPilotName } : r))
@@ -202,12 +217,13 @@ export default function FieldTools({
     e.preventDefault();
     const trimmed = newFriendName.trim();
     if (!trimmed) return;
+    if (roomCode) { if (await action('add_guest', {name:trimmed})) setNewFriendName(''); return; }
     const id = `guest-${Date.now()}`;
     const nextRacers = [...racers, { id, name: trimmed, laps: [] }];
     setRacers(nextRacers);
     setActiveRacerId(id);
     setNewFriendName('');
-    await pushRoomState(busyChannels, nextRacers);
+
   };
 
   const handleAddRegisteredPilot = async () => {
@@ -225,21 +241,25 @@ export default function FieldTools({
     setRacers(nextRacers);
     setActiveRacerId(found.id);
     setSelectedRegisteredId('');
-    await pushRoomState(busyChannels, nextRacers);
+
   };
 
+  const retryLap = useRef<{racer_id:string; duration_ms:number; request_id:string; split:number} | null>(null);
   const handleRecordLap = async () => {
-    if (elapsedMs <= 0) return;
-    const lapDuration = Math.max(10, elapsedMs - lastSplitMs);
-    setLastSplitMs(elapsedMs);
-    const nextRacers = racers.map((r) =>
-      r.id === activeRacerId ? { ...r, laps: [...r.laps, lapDuration] } : r
-    );
-    setRacers(nextRacers);
-    await pushRoomState(busyChannels, nextRacers);
+    if (pending || blocked) return;
+    const now = running && startTimeRef.current !== null ? performance.now()-startTimeRef.current : elapsedMs;
+    const duration = Math.round(now-lastSplitMs);
+    if (!retryLap.current && duration < 100) return;
+    const lap = retryLap.current || {racer_id:activeRacerId,duration_ms:duration,request_id:crypto.randomUUID(),split:now};
+    if (roomCode) {
+      retryLap.current = lap;
+      if (!await action('record_lap',{racer_id:lap.racer_id,duration_ms:lap.duration_ms,request_id:lap.request_id})) return;
+    } else setRacers(prev => prev.map(r => r.id === lap.racer_id ? {...r,laps:[...r.laps,lap.duration_ms]} : r));
+    retryLap.current = null; setLastSplitMs(lap.split);
   };
 
   const handleResetTimer = () => {
+    retryLap.current = null;
     setRunning(false);
     setElapsedMs(0);
     setLastSplitMs(0);
@@ -247,12 +267,13 @@ export default function FieldTools({
 
   const handleClearAllLaps = async () => {
     handleResetTimer();
+    if (roomCode) { await action('clear_laps'); return; }
     const nextRacers = racers.map((r) => ({ ...r, laps: [] }));
     setRacers(nextRacers);
-    await pushRoomState(busyChannels, nextRacers);
+
   };
 
-  const leaderboard = racers
+  const leaderboard = displayRacers
     .map((r) => {
       const best = r.laps.length > 0 ? Math.min(...r.laps) : null;
       const avg =
@@ -268,32 +289,13 @@ export default function FieldTools({
 
   const fastestOverall = leaderboard.find((r) => r.best !== null)?.best ?? null;
 
-  const racebandChannels = [
-    { id: 'R1', freq: '5658 MHz' },
-    { id: 'R2', freq: '5695 MHz' },
-    { id: 'R3', freq: '5732 MHz' },
-    { id: 'R4', freq: '5769 MHz' },
-    { id: 'R5', freq: '5806 MHz' },
-    { id: 'R6', freq: '5843 MHz' },
-    { id: 'R7', freq: '5880 MHz' },
-    { id: 'R8', freq: '5917 MHz' },
-  ];
-
-  const toggleChannel = async (id: string) => {
-    const nextChannels = busyChannels.includes(id)
-      ? busyChannels.filter((c) => c !== id)
-      : [...busyChannels, id];
-    setBusyChannels(nextChannels);
-    await pushRoomState(nextChannels, racers);
-  };
-
   // 5. CHECKLIST PRE-VUELO INTERACTIVO
   const checklistItems = [
     'Tuercas de hélices apretadas y sentido correcto',
     'Antena VTX y RX firmemente conectadas (nunca armar sin antena)',
     'Doble strap de batería LiPo ajustado y cable balanceo sujeto',
     'Enlace RC activo y Failsafe / GPS Lock verificado en OSD',
-    'Potencia VTX y canal Raceband confirmados con el grupo',
+    'Frecuencia, ancho de canal y potencia VTX confirmados con el grupo',
     'Zona de despegue despejada de personas y obstáculos',
   ];
   const [checkedList, setCheckedList] = useState<boolean[]>(Array(checklistItems.length).fill(false));
@@ -303,130 +305,52 @@ export default function FieldTools({
 
   return (
     <div className="space-y-6">
-      {/* BARRA DE SALA EN VIVO REALTIME ENTRE CELULARES */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#00FF88]/30 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-4">
-        <div className="flex items-center gap-2.5">
-          <span
-            className={`flex h-2.5 w-2.5 rounded-full ${
-              liveConnected ? 'animate-pulse bg-[#00FF88]' : 'bg-amber-400'
-            }`}
-          />
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-white">
-              <Wifi className="h-3.5 w-3.5 text-[#00FF88]" />
-              Sala en Vivo en el Spot · {roomCode}
-            </p>
-            <p className="text-[11px] text-slate-300">
-              Comparte este código con tus amigos en el spot para sincronizar canales VTX y tiempos en vivo.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={roomInput}
-            onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
-            placeholder="Código de sala..."
-            className="w-32 rounded-xl border border-white/15 bg-[#050914] px-3 py-1.5 font-mono text-xs font-bold uppercase text-white"
-          />
-          <button
-            type="button"
-            onClick={() => setRoomCode(roomInput.trim().toUpperCase() || 'NEBULA-01')}
-            className="rounded-xl bg-[#00FF88] px-3 py-1.5 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
-          >
-            Conectar Sala
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(roomCode);
-              alert(`Código de sala "${roomCode}" copiado al portapapeles.`);
-            }}
-            className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20"
-          >
-            <Share2 className="h-3.5 w-3.5 text-[#00FF88]" /> Copiar
-          </button>
-        </div>
+      <div className="rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-4 space-y-3 text-white">
+        <p className="font-black text-sm flex items-center gap-2"><Wifi className="h-4 w-4 text-[#00FF88]"/> Nebula Live Rooms · {roomCode ? room?.closed_at ? 'Cerrada' : liveConnected && room ? 'En vivo' : 'Reconectando' : 'Individual'}</p>
+        {!currentPilotId ? <p className="text-xs text-slate-300">Inicia sesión para compartir una sala. Las herramientas individuales siguen disponibles.</p> : !roomCode ? <div className="flex flex-wrap gap-2">
+          <button disabled={pending} onClick={()=>enter(true)} className="bg-[#00FF88] text-black rounded-xl px-3 py-2 text-xs font-bold">Crear sala</button>
+          <input value={roomInput} onChange={e=>setRoomInput(e.target.value)} placeholder="Código de invitación" maxLength={32} className="bg-[#050914] rounded-xl p-2 text-xs"/>
+          <button disabled={pending || !/^[a-f0-9]{32}$/i.test(roomInput.trim())} onClick={()=>enter(false)} className="bg-sky-800 rounded-xl px-3 py-2 text-xs">Unirse</button>
+        </div> : <div className="flex flex-wrap gap-2 items-center text-xs">
+          {host && !room?.closed_at && <><button disabled={pending || blocked} onClick={()=>getInvite(false)}>Ver invitación</button><button disabled={pending || blocked} onClick={()=>getInvite(true)}>Regenerar</button>{invite && <><code className="break-all">{invite}</code><button onClick={async()=>{try {await navigator.clipboard.writeText(invite);} catch {setError('No se pudo copiar');}}}><Share2 className="h-4 w-4"/> Copiar</button></>}<button disabled={pending || blocked} onClick={()=>{if(confirm('¿Cerrar sala?')) void action('close_room');}}>Cerrar sala</button></>}
+          {!host && !room?.closed_at && <button disabled={pending || blocked} onClick={()=>action('leave_room')}>Salir de sala</button>}
+          <button disabled={pending} onClick={disconnect}>Modo individual</button>
+        </div>}
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* 1. CONTADOR DE BATERÍAS LIPO */}
-        <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-5">
+        {/* 1. INVENTARIO PERSONAL LIPO */}
+        <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00FF88]/15 px-2.5 py-1 text-xs font-extrabold text-[#00FF88]">
-              <BatteryCharging className="h-4 w-4" />
-              Contador de Baterías LiPo
-            </span>
-            <div className="flex gap-1">
-              {(['1S', '2S', '4S', '6S'] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setCellType(t)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
-                    cellType === t
-                      ? 'bg-[#00FF88] text-[#050914]'
-                      : 'bg-white/5 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00FF88]/15 px-2.5 py-1 text-xs font-extrabold text-[#00FF88]"><BatteryCharging className="h-4 w-4"/> Inventario LiPo</span>
+            <span className="text-[10px] text-slate-400">Personal · guardado local</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1 sm:grid-cols-7">
+            {cellTypes.map(t=><button key={t} disabled={loadedKey!==storageKey} onClick={()=>{setCellType(t);setQuantityInput('');}} className={`rounded-lg py-2 text-xs font-bold ${cellType===t?'bg-[#00FF88] text-black':'bg-white/5 text-slate-300'}`}>{t}<span className="block text-[10px]">{inventory[t].length}</span></button>)}
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-xl bg-[#050914] p-3 text-slate-400">Baterías totales<strong className="block text-2xl text-white">{totalPacks}</strong></div>
+            <div className="rounded-xl bg-[#050914] p-3 text-slate-400">Vuelos registrados<strong className="block text-2xl text-[#00FF88]">{totalFlights}</strong></div>
+          </div>
+          <fieldset disabled={loadedKey!==storageKey} className="space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <strong className="text-white mr-auto">Inventario {cellType}</strong>
+              <button className="rounded-lg bg-white/10 px-3 py-2" onClick={()=>updatePackCount(packCount-1)} disabled={!packCount}>-1</button>
+              <input aria-label="Cantidad de baterías" type="number" min={0} max={100} value={quantityInput || String(packCount)} onChange={e=>setQuantityInput(e.target.value)} onBlur={()=>{if(quantityInput!=='')updatePackCount(Number(quantityInput));}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} className="w-16 rounded-lg bg-[#050914] border border-white/15 p-2 text-white"/>
+              <button className="rounded-lg bg-white/10 px-3 py-2" onClick={()=>updatePackCount(packCount+1)} disabled={packCount>=100}>+1</button>
+              <button className="rounded-lg bg-[#00FF88]/20 text-[#00FF88] px-3 py-2" onClick={()=>updatePackCount(packCount+5)} disabled={packCount>=100}>+5</button>
             </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-white/10 bg-[#050914] p-4">
-            <div>
-              <p className="text-xs text-slate-400">Total de packs llevados al spot</p>
-              <p className="text-2xl font-black text-white">
-                {packCount} <span className="text-sm text-[#00FF88]">{cellType}</span>
-              </p>
+            <div className="flex flex-wrap gap-2 text-[10px] text-slate-300">{(Object.keys(statusLabels) as PackStatus[]).map(status=><span key={status}>{statusLabels[status]}: <strong>{packs.filter(p=>p.status===status).length}</strong></span>)}</div>
+            <div className="h-2 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-label="Baterías listas" aria-valuenow={readyCount} aria-valuemin={0} aria-valuemax={Math.max(1,packCount)}><div className="h-full bg-[#00FF88]" style={{width:`${packCount?readyCount/packCount*100:0}%`}}/></div>
+            <p className="text-[10px] text-slate-400">Selecciona el estado de cada batería. Lista → Volada registra un vuelo; confirma la carga real antes de marcar Lista.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 max-h-96 overflow-y-auto">
+              {packs.map((pack,idx)=><div key={idx} className={`rounded-xl border p-2 ${statusColors[pack.status]}`}><div className="flex justify-between text-xs font-bold"><span>#{idx+1}</span><span>{pack.flights} v.</span></div><select aria-label={`Estado batería ${cellType} ${idx+1}`} value={pack.status} onChange={e=>changePack(idx,e.target.value as PackStatus)} className="mt-2 w-full rounded bg-[#050914] text-white text-[10px] p-1">{(Object.keys(statusLabels) as PackStatus[]).map(status=><option key={status} value={status}>{statusLabels[status]}</option>)}</select></div>)}
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => updatePackCount(packCount - 1)}
-                className="h-9 w-9 rounded-xl border border-white/15 bg-white/5 text-base font-black text-white hover:bg-white/15"
-              >
-                −
-              </button>
-              <button
-                onClick={() => updatePackCount(packCount + 1)}
-                className="h-9 w-9 rounded-xl border border-white/15 bg-white/5 text-base font-black text-white hover:bg-white/15"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6">
-            {usedPacks.map((used, idx) => (
-              <button
-                key={idx}
-                onClick={() => togglePack(idx)}
-                className={`flex flex-col items-center justify-center rounded-xl border py-2.5 text-xs font-extrabold transition ${
-                  used
-                    ? 'border-red-500/40 bg-red-950/35 text-red-300 line-through opacity-75'
-                    : 'border-[#00FF88]/40 bg-[#00FF88]/10 text-[#00FF88] hover:bg-[#00FF88]/20'
-                }`}
-              >
-                <span>#{idx + 1}</span>
-                <span className="text-[10px] font-semibold">{used ? 'Volada' : 'Lista'}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
-            <span className="text-slate-300">
-              Listas: <strong className="text-[#00FF88]">{packCount - flownCount}</strong> · Voladas:{' '}
-              <strong className="text-red-300">{flownCount}</strong>
-            </span>
-            <button
-              onClick={() => setUsedPacks(Array(packCount).fill(false))}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 font-bold text-slate-200 hover:bg-white/20"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Reiniciar Sesión
-            </button>
-          </div>
+            {!packCount && <p className="text-xs text-slate-400">Sin baterías de este tipo. Añade las que llevas al spot.</p>}
+            <div className="flex flex-wrap justify-between items-center gap-2 border-t border-white/10 pt-3 text-xs"><span className="text-slate-300">{readyCount}/{packCount} listas · {packs.reduce((n,p)=>n+p.flights,0)} vuelos {cellType}</span><button onClick={()=>{if(confirm('¿Reiniciar los vuelos de todos los tipos? Se conservarán las cantidades y los estados actuales.'))setInventory(prev=>Object.fromEntries(Object.entries(prev).map(([type,list])=>[type,list.map(p=>({...p,flights:0}))])) as Inventory);}} className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-2 text-slate-200"><RotateCcw className="h-3.5 w-3.5"/> Reiniciar vuelos</button></div>
+          </fieldset>
+          {storageWarning && <p role="alert" className="text-xs text-amber-300">{storageWarning}</p>}
         </div>
 
         {/* 2. CRONÓMETRO & LAP TIMER MULTIPILOTO (VS AMIGOS EN VIVO) */}
@@ -438,6 +362,7 @@ export default function FieldTools({
             </span>
             <button
               onClick={handleClearAllLaps}
+              disabled={pending || blocked || (!!roomCode && !host)}
               className="text-[11px] font-bold text-slate-400 hover:text-white"
             >
               Limpiar tabla
@@ -455,6 +380,7 @@ export default function FieldTools({
               />
               <button
                 type="submit"
+                disabled={pending || blocked}
                 title="Agregar amigo a la sesión"
                 className="inline-flex items-center gap-1 rounded-xl bg-[#00FF88] px-2.5 py-1.5 text-xs font-extrabold text-[#050914]"
               >
@@ -462,7 +388,7 @@ export default function FieldTools({
               </button>
             </form>
 
-            {pilots.length > 0 && (
+            {!roomCode && pilots.length > 0 && (
               <div className="flex gap-1.5">
                 <select
                   value={selectedRegisteredId}
@@ -488,7 +414,7 @@ export default function FieldTools({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {racers.map((r) => (
+            {displayRacers.map((r) => (
               <div
                 key={r.id}
                 className={`flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
@@ -497,18 +423,20 @@ export default function FieldTools({
                     : 'border-white/10 bg-[#050914] text-slate-300'
                 }`}
               >
-                <button type="button" onClick={() => setActiveRacerId(r.id)}>
+                <button type="button" disabled={pending || running || !!retryLap.current} onClick={() => {handleResetTimer(); setActiveRacerId(r.id);}}>
                   {r.name} ({r.laps.length})
                 </button>
-                {r.id !== 'me' && (
+                {(!roomCode ? r.id !== 'me' : host && r.id !== currentPilotId) && (
                   <button
                     type="button"
                     onClick={async () => {
+                      if (roomCode) { if(confirm('¿Retirar participante?')) await action(r.guest ? 'remove_racer' : 'kick_member', r.guest ? {racer_id:r.id} : {pilot_id:r.id}); return; }
                       const nextRacers = racers.filter((item) => item.id !== r.id);
                       setRacers(nextRacers);
                       if (activeRacerId === r.id) setActiveRacerId('me');
-                      await pushRoomState(busyChannels, nextRacers);
+
                     }}
+                    disabled={pending || blocked || running}
                     className="ml-1 text-slate-400 hover:text-red-400"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -522,7 +450,7 @@ export default function FieldTools({
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Cronometrando a:{' '}
               <span className="text-[#00FF88]">
-                {racers.find((r) => r.id === activeRacerId)?.name}
+                {displayRacers.find((r) => r.id === activeRacerId)?.name}
               </span>
             </p>
             <p className="mt-1 font-mono text-4xl font-black tracking-wider text-white">
@@ -530,22 +458,24 @@ export default function FieldTools({
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button
-                onClick={() => setRunning(!running)}
+                disabled={blocked || pending}
+                onClick={() => {if(running && startTimeRef.current !== null) setElapsedMs(performance.now()-startTimeRef.current); setRunning(!running);}}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold ${
                   running ? 'bg-amber-400 text-black' : 'bg-[#00FF88] text-[#050914]'
                 }`}
               >
                 {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                {running ? 'Pausar' : 'Iniciar'}
+                {running ? 'Stop' : 'Iniciar'}
               </button>
               <button
                 onClick={handleRecordLap}
-                disabled={elapsedMs === 0}
+                disabled={blocked || pending || elapsedMs === 0}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 px-4 py-2 text-xs font-extrabold text-sky-300 disabled:opacity-40"
               >
                 <Flag className="h-3.5 w-3.5" /> Marcar Vuelta
               </button>
               <button
+                disabled={pending}
                 onClick={handleResetTimer}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/20"
               >
@@ -557,7 +487,7 @@ export default function FieldTools({
           <div className="rounded-xl border border-white/10 bg-[#050914] p-3">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase text-amber-300">
               <Trophy className="h-3.5 w-3.5" />
-              Tabla Ranked de Vuelta Rápida (Sala {roomCode})
+              Tabla de vuelta rápida
             </div>
             <div className="space-y-1.5">
               {leaderboard.map((r, idx) => {
@@ -580,7 +510,7 @@ export default function FieldTools({
                     <div className="font-mono text-xs">
                       {r.best !== null ? (
                         <>
-                          <strong className="text-white">{formatMs(r.best)}</strong>
+                          <strong className="text-white">{formatMs(r.best)}</strong><div className="text-[10px] text-slate-300">Prom: {formatMs(r.avg ?? 0)} · Total: {formatMs(r.laps.reduce((a,b)=>a+b,0))}</div><details className="text-[10px]"><summary>Vueltas</summary>{r.laps.map((lap,i)=><div key={i}>#{i+1} · {formatMs(lap)}</div>)}</details>
                           {gapMs !== null && gapMs > 0 && (
                             <span className="ml-1.5 text-[10px] text-amber-300">
                               +{(gapMs / 1000).toFixed(2)}s
@@ -599,95 +529,18 @@ export default function FieldTools({
         </div>
       </div>
 
-      {/* 3. CALCULADORA RÁPIDA DE VOLTAJE POR CELDA */}
-      <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/15 px-2.5 py-1 text-xs font-extrabold text-cyan-300">
-              <Zap className="h-4 w-4" />
-              Calculadora Rápida de Voltaje por Celda (LiPo / LiHV)
-            </span>
-            <p className="mt-1 text-xs text-slate-400">
-              Ingresa el voltaje total que marca tu checker o tus gafas para conocer el estado real por celda.
-            </p>
-          </div>
+      <BatteryCalculator />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              value={calcCells}
-              onChange={(e) => setCalcCells(Number(e.target.value))}
-              className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs font-bold text-white"
-            >
-              {[1, 2, 3, 4, 6, 8].map((c) => (
-                <option key={c} value={c}>
-                  {c}S ({c} {c === 1 ? 'celda' : 'celdas'})
-                </option>
-              ))}
-            </select>
-
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                step="0.1"
-                value={totalVoltage}
-                onChange={(e) => setTotalVoltage(e.target.value)}
-                className="w-24 rounded-xl border border-white/15 bg-[#050914] px-3 py-2 font-mono text-sm font-bold text-white"
-              />
-              <span className="text-xs font-bold text-slate-400">V totales</span>
-            </div>
-
-            <div className="rounded-xl border border-white/10 bg-[#050914] px-4 py-2 text-right">
-              <p className="font-mono text-base font-black text-white">
-                {perCell.toFixed(2)} V / celda
-              </p>
-              <p className={`text-[11px] font-bold ${getCellHealth(perCell).color}`}>
-                {getCellHealth(perCell).label}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. COORDINADOR DE FRECUENCIAS VTX (REALTIME) + CHECKLIST PRE-VUELO */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-5">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-purple-500/15 px-2.5 py-1 text-xs font-extrabold text-purple-300">
-              <Radio className="h-4 w-4" />
-              Coordinador VTX en Vivo ({roomCode})
-            </span>
-            <span className="text-[11px] text-slate-400">Sincronizado en tiempo real</span>
-          </div>
-          <p className="mt-2 text-xs text-slate-400">
-            Toca un canal para apartarlo en el spot (recomendado: R1, R3, R6, R8 para evitar pisarse video).
-          </p>
-
-          <div className="mt-4 grid grid-cols-4 gap-2">
-            {racebandChannels.map((ch) => {
-              const isBusy = busyChannels.includes(ch.id);
-              return (
-                <button
-                  key={ch.id}
-                  onClick={() => toggleChannel(ch.id)}
-                  className={`rounded-xl border p-2.5 text-left transition ${
-                    isBusy
-                      ? 'border-red-500/50 bg-red-950/40 text-red-300'
-                      : 'border-[#00FF88]/40 bg-[#00FF88]/10 text-[#00FF88] hover:bg-[#00FF88]/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-black">{ch.id}</span>
-                    <span className="text-[9px] font-bold uppercase">
-                      {isBusy ? 'EN USO' : 'LIBRE'}
-                    </span>
-                  </div>
-                  <p className="mt-1 font-mono text-[10px] opacity-80">{ch.freq}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
+{/* NEBULA RF PLANNER V2 */}
+<div className="w-full min-w-0">
+  <VtxCoordinator lang="es" shared={roomCode ? {
+    reservations: sharedReservations, pilotName: currentPilotName, pilotId: currentPilotId,
+    host, blocked, pending,
+    reserve: (channel, power) => action('reserve_rf', {...channel, id: channel.id.toUpperCase(), power}),
+    release: id => action('release_rf', {id}),
+  } : undefined} />
+</div>
+<div className="grid gap-6">
         <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00FF88]/15 px-2.5 py-1 text-xs font-extrabold text-[#00FF88]">
