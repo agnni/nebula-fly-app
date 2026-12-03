@@ -1,3 +1,13 @@
+# Nebula Fly
+Engineering, knowledge and flight tools for FPV pilots. Created by Geovanni Lima (AGNNI, @agnni.fpv). V2 is under consolidation.
+
+## Development
+Install dependencies with `npm ci`, configure environment variables privately, then `npm run dev`. Run `npm run lint`, `npx tsc --noEmit` and `npm run build` before approval. See [NDCP](docs/NDCP.md), [handoff](docs/HANDOFF.md) and [module registry](docs/MODULE_REGISTRY.md).
+
+## License
+Original software and associated documentation: [MIT](LICENSE). Branding and third-party materials: see [copyright](COPYRIGHT.md).
+
+## Original framework setup notes
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

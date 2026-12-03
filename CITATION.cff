@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Nebula Fly, please cite it as follows."
+title: Nebula Fly
+type: software
+authors:
+  - given-names: Geovanni
+    family-names: Lima
+    alias: AGNNI
+repository-code: https://github.com/agnni/nebula-fly-app
+license: MIT

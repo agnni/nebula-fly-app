@@ -1,0 +1,2 @@
+# Project state — 2026-12-03
+V2 in consolidation, not released. Baseline develop ae01fad; main 44d079c; checkpoint-v2-20261203 published per owner terminal evidence. Local audit contains source, untracked historical patch inventory and Academy seed. Database restoration and deployment mapping not verified. NDCP package prepared, installation and commit pending. See HANDOFF.md and MODULE_REGISTRY.md.
