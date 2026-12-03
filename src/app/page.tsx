@@ -3,10 +3,17 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { supabase } from './lib/supabase';
-import { DICT, type Lang } from './lib/i18n';
+import { useLanguage } from './components/LanguageProvider';
+import LanguageSelector from './components/LanguageSelector';
 import type { SpotItem } from './components/SpotMap';
 import WeatherPreFlight from './components/WeatherPreFlight';
 import FieldTools from './components/FieldTools';
+import WorkshopKnowledge from './components/WorkshopKnowledge';
+import WorkshopHub, { type WorkshopTab } from './components/WorkshopHub';
+import EngineeringLab from './components/EngineeringLab';
+import AcademyAdmin from './components/AcademyAdmin';
+import { getAcademyResources, isHttpsUrl, type AcademyResource } from './lib/academy';
+import { GraduationCap } from 'lucide-react';
 import {
   Trophy,
   Flame,
@@ -276,234 +283,21 @@ function getEffectiveChallengeXp(ch: Challenge): number {
   return ch.featured ? Math.round(raw * 1.25) : raw;
 }
 
-const WORKSHOP_TOOLS = [
-  {
-    category: 'Controladoras de Vuelo & ESC (Web Configurators)',
-    items: [
-      {
-        name: 'Betaflight Configurator App',
-        shortCode: 'BF 4.5+',
-        tag: 'Controladora de Vuelo · WebSerial',
-        desc: 'Configura PIDs, rates, puertos UART, OSD y actualiza firmware directamente desde Chrome/Edge sin instalar nada.',
-        url: 'https://app.betaflight.com/',
-        gradient: 'from-amber-500/25 via-yellow-500/10 to-[#050914]',
-        accent: 'border-amber-400/40 text-amber-300',
-        badge: 'Oficial Web App',
-        iconType: 'fc',
-      },
-      {
-        name: 'AM32 Configurator',
-        shortCode: 'AM32 32-BIT',
-        tag: 'ESCs 32-Bit · Sine Startup & Variable PWM',
-        desc: 'Configura y actualiza los nuevos variadores ESC de 32 bits (AM32) directamente desde el navegador.',
-        url: 'https://am32.ca/configurator',
-        gradient: 'from-red-500/25 via-rose-500/10 to-[#050914]',
-        accent: 'border-red-400/40 text-red-300',
-        badge: 'AM32 Web App',
-        iconType: 'fc',
-      },
-      {
-        name: 'ESC Configurator (Bluejay / BLHeli_S)',
-        shortCode: 'BLUEJAY RPM',
-        tag: 'Variadores ESC 8-Bit · Motor Direction & RPM Filter',
-        desc: 'Flashea Bluejay para habilitar RPM Filtering bidireccional, invierte giro de motores y configura melodías.',
-        url: 'https://esc-configurator.com/',
-        gradient: 'from-cyan-500/25 via-sky-500/10 to-[#050914]',
-        accent: 'border-cyan-400/40 text-cyan-300',
-        badge: 'Web Flasher',
-        iconType: 'fc',
-      },
-      {
-        name: 'INAV Configurator',
-        shortCode: 'INAV NAV',
-        tag: 'Long Range · GPS & Waypoints',
-        desc: 'Firmware especializado para alas fijas, quads de largo alcance, Return-to-Home avanzado y misiones autónomas.',
-        url: 'https://github.com/iNavFlight/inav-configurator/releases',
-        gradient: 'from-emerald-500/25 via-[#00FF88]/10 to-[#050914]',
-        accent: 'border-[#00FF88]/40 text-[#00FF88]',
-        badge: 'GPS & Waypoints',
-        iconType: 'fc',
-      },
-    ],
-  },
-  {
-    category: 'Radio Control & Enlace RC',
-    items: [
-      {
-        name: 'ExpressLRS Web Flasher',
-        shortCode: 'ELRS 2.4 / 900',
-        tag: 'Receptores & Módulos TX 2.4GHz / 900MHz',
-        desc: 'Compila y flashea tus receptores RX y módulos TX por WiFi o USB con tu Binding Phrase sin instalar configuradores.',
-        url: 'https://expresslrs.github.io/web-flasher/',
-        gradient: 'from-violet-500/25 via-purple-500/10 to-[#050914]',
-        accent: 'border-violet-400/40 text-violet-300',
-        badge: 'ELRS Web Flasher',
-        iconType: 'radio',
-      },
-      {
-        name: 'EdgeTX Buddy',
-        shortCode: 'EDGETX OS',
-        tag: 'Emisoras · RadioMaster / Jumper / TBS',
-        desc: 'Actualiza firmware de tu emisora EdgeTX, descarga paquetes de voz en español y respalda tu tarjeta SD desde el navegador.',
-        url: 'https://buddy.edgetx.org/',
-        gradient: 'from-rose-500/25 via-pink-500/10 to-[#050914]',
-        accent: 'border-rose-400/40 text-rose-300',
-        badge: 'Oficial EdgeTX',
-        iconType: 'radio',
-      },
-      {
-        name: 'TBS Agent Web',
-        shortCode: 'CRSF / TRACER',
-        tag: 'Crossfire & Tracer',
-        desc: 'Gestiona y actualiza receptores TBS Crossfire, Tracer y radios Tango 2 / Mambo vía USB.',
-        url: 'https://www.team-blacksheep.com/products/prod:agentx',
-        gradient: 'from-sky-500/25 via-blue-500/10 to-[#050914]',
-        accent: 'border-sky-400/40 text-sky-300',
-        badge: 'Team BlackSheep',
-        iconType: 'radio',
-      },
-    ],
-  },
-  {
-    category: 'Sistemas de Video Digital HD (VTX & Goggles)',
-    items: [
-      {
-        name: 'DJI Assistant 2 (Consumer Drones Series)',
-        shortCode: 'DJI O3 / O4',
-        tag: 'DJI O3 / O4 Air Unit · Goggles 2 / Integra / 3',
-        desc: 'Software oficial para activar y actualizar unidades aéreas DJI O3, O4 Pro, Avata 2 y gafas DJI Goggles.',
-        url: 'https://www.dji.com/downloads/softwares/dji-assistant-2-consumer-drones-series',
-        gradient: 'from-sky-500/25 via-cyan-500/10 to-[#050914]',
-        accent: 'border-sky-400/40 text-sky-300',
-        badge: 'DJI Oficial',
-        iconType: 'vtx',
-      },
-      {
-        name: 'Walksnail Avatar Firmware',
-        shortCode: 'AVATAR HD',
-        tag: 'Caddx / Walksnail VTX & Goggles X',
-        desc: 'Descarga los últimos firmwares .img para VTX Avatar HD, Moonlight 4K y gafas Walksnail Goggles X.',
-        url: 'https://caddxfpv.com/pages/download-center',
-        gradient: 'from-[#00FF88]/25 via-teal-500/10 to-[#050914]',
-        accent: 'border-[#00FF88]/40 text-[#00FF88]',
-        badge: 'Caddx FPV',
-        iconType: 'vtx',
-      },
-      {
-        name: 'HDZero Firmware & Tools',
-        shortCode: 'HDZERO 90FPS',
-        tag: 'Video Digital Baja Latencia · Racing',
-        desc: 'Actualizaciones para VTX Freestyle V2, Whoop Lite y HDZero Goggles.',
-        url: 'https://www.hd-zero.com/document',
-        gradient: 'from-indigo-500/25 via-purple-500/10 to-[#050914]',
-        accent: 'border-indigo-400/40 text-indigo-300',
-        badge: 'HDZero Oficial',
-        iconType: 'vtx',
-      },
-    ],
-  },
-];
+const ACADEMY_COLORS: Record<string, { accent: string; gradient: string }> = {
+  amber: { accent: 'border-amber-400/40 text-amber-300', gradient: 'from-amber-500/25 via-yellow-500/10 to-[#050914]' },
+  red: { accent: 'border-red-400/40 text-red-300', gradient: 'from-red-500/25 via-rose-500/10 to-[#050914]' },
+  cyan: { accent: 'border-cyan-400/40 text-cyan-300', gradient: 'from-cyan-500/25 via-sky-500/10 to-[#050914]' },
+  emerald: { accent: 'border-emerald-400/40 text-emerald-300', gradient: 'from-emerald-500/25 via-teal-500/10 to-[#050914]' },
+  violet: { accent: 'border-violet-400/40 text-violet-300', gradient: 'from-violet-500/25 via-purple-500/10 to-[#050914]' },
+  rose: { accent: 'border-rose-400/40 text-rose-300', gradient: 'from-rose-500/25 via-pink-500/10 to-[#050914]' },
+  sky: { accent: 'border-sky-400/40 text-sky-300', gradient: 'from-sky-500/25 via-blue-500/10 to-[#050914]' },
+  indigo: { accent: 'border-indigo-400/40 text-indigo-300', gradient: 'from-indigo-500/25 via-purple-500/10 to-[#050914]' },
+  yellow: { accent: 'border-yellow-400/40 text-yellow-300', gradient: 'from-yellow-500/25 via-amber-500/10 to-[#050914]' },
+  neon: { accent: 'border-[#00FF88]/40 text-[#00FF88]', gradient: 'from-[#00FF88]/25 via-teal-500/10 to-[#050914]' },
+};
+function academyColors(color: string) { return ACADEMY_COLORS[color === 'emerald' ? 'neon' : color] ?? ACADEMY_COLORS.neon; }
 
-const SIMULATORS_LIST = [
-  {
-    name: 'FPV Logic',
-    focus: 'Física Moderna & Escenarios Técnicos',
-    desc: 'Simulador con respuesta muy natural en propwash y caídas invertidas para pulir líneas técnicas de freestyle.',
-    platform: 'Steam (PC)',
-    url: 'https://store.steampowered.com/app/2365690/FPV_Logic/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/2365690/capsule_616x353.jpg',
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/2365690/header.jpg',
-    ],
-    previewYtId: '4uL4Q8K9kM0',
-    accent: 'border-[#00FF88]/45 text-[#00FF88]',
-  },
-  {
-    name: 'Uncrashed: FPV Drone Simulator',
-    focus: 'Bando, Urbano & Gráficos Realistas',
-    desc: 'Excelente para practicar vuelos de proximidad en edificios abandonados, parques y chases de autos.',
-    platform: 'Steam (PC)',
-    url: 'https://store.steampowered.com/app/1682970/Uncrashed__FPV_Drone_Simulator/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/1682970/header.jpg',
-    ],
-    previewYtId: 'k7q1qM0w4T0',
-    accent: 'border-cyan-400/45 text-cyan-300',
-  },
-  {
-    name: 'Velocidrone FPV Racing Simulator',
-    focus: 'Física de Competición & Whoops',
-    desc: 'Considerado por pilotos pro como la física más fiel a un quad 5" real y Tiny Whoops en interiores.',
-    platform: 'Descarga Oficial (PC / Mac / Linux)',
-    url: 'https://www.velocidrone.com/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/1278060/header.jpg',
-    ],
-    previewYtId: 'L60F0yN-X8Q',
-    accent: 'border-violet-400/45 text-violet-300',
-  },
-  {
-    name: 'Liftoff: FPV Drone Racing',
-    focus: 'Freestyle & Racing · Física muy equilibrada',
-    desc: 'El estándar para practicar todos los trucos del catálogo ranked (Powerloop, Rubik’s Cube, Matty Flip) con soporte para radios USB.',
-    platform: 'Steam (PC / Mac)',
-    url: 'https://store.steampowered.com/app/410340/Liftoff_FPV_Drone_Racing/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/410340/header.jpg',
-    ],
-    previewYtId: 'L60F0yN-X8Q',
-    accent: 'border-sky-400/45 text-sky-300',
-  },
-  {
-    name: 'TRYP FPV: The Drone Racer Simulator',
-    focus: 'Cinemático, Chase & Long Range',
-    desc: 'Mapas gigantes de montaña con autos de drift, snowboarders y alas delta en movimiento para entrenar tomas cinemáticas reales.',
-    platform: 'Steam (PC)',
-    url: 'https://store.steampowered.com/app/1881200/TRYP_FPV__The_Drone_Racer_Simulator/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/1881200/header.jpg',
-    ],
-    previewYtId: 'vI5G-l3K76M',
-    accent: 'border-amber-400/45 text-amber-300',
-  },
-  {
-    name: 'FPV Labs - Drone Simulator',
-    focus: 'Entrenamiento Técnico, Whoops & Física Ajustable',
-    desc: 'Simulador ideal para probar tunes, volar Tiny Whoops o quads de 5" con audio en vivo y escenarios de práctica.',
-    platform: 'Steam (PC)',
-    url: 'https://store.steampowered.com/app/4038160/FPV_Labs_Drone_Simulator/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/4038160/capsule_616x353.jpg',
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/4038160/header.jpg',
-    ],
-    previewYtId: '4uL4Q8K9kM0',
-    accent: 'border-emerald-400/45 text-emerald-300',
-  },
-  {
-    name: 'Ukrainian Fight Drone Simulator (UFDS)',
-    focus: 'Vuelo Táctico, Carga & Precisión Extrema',
-    desc: 'Simulador especializado en maniobras tácticas de alta precisión, navegación sin GPS y control fino bajo presión.',
-    platform: 'Steam (PC)',
-    url: 'https://store.steampowered.com/app/2862860/Ukrainian_Fight_Drone_Simulator_UFDS_FPV_drone_simulator/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/2862860/header.jpg',
-    ],
-    previewYtId: 'k7q1qM0w4T0',
-    accent: 'border-yellow-400/45 text-yellow-300',
-  },
-  {
-    name: 'The DRL Simulator',
-    focus: 'Ligas Oficiales & Circuitos Nocturnos',
-    desc: 'Entrena en los circuitos oficiales de la Drone Racing League con físicas consistentes y modo multijugador.',
-    platform: 'Steam (PC / Mac)',
-    url: 'https://store.steampowered.com/app/641780/The_Drone_Racing_League_Simulator/',
-    covers: [
-      'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/641780/header.jpg',
-    ],
-    previewYtId: 'L60F0yN-X8Q',
-    accent: 'border-indigo-400/45 text-indigo-300',
-  },
-];
+
 
 const TIER_STYLES: Record<string, string> = {
   Bronze: 'border-amber-700/50 bg-amber-950/35 text-amber-400',
@@ -539,6 +333,7 @@ function SimulatorCoverImage({ covers, name }: { covers: string[]; name: string 
   return (
     <img
       src={covers[idx]}
+      referrerPolicy="no-referrer"
       alt={name}
       onError={() => setIdx((prev) => prev + 1)}
       className="h-full w-full object-cover opacity-95 transition duration-500 group-hover:scale-105"
@@ -1013,9 +808,57 @@ export default function NebulaFlyHome() {
     | 'community'
     | 'regulations'
     | 'workshop'
-    | 'simulators'
     | 'tools'
   >('freestyle');
+  const [adminSector, setAdminSector] = useState<'league' | 'cinematic' | 'pilots' | 'regulations' | 'academy'>('league');
+  const [academyTab, setAcademyTab] = useState<WorkshopTab>('workshop');
+  const [academyResources, setAcademyResources] = useState<AcademyResource[]>([]);
+  const [academyStatus, setAcademyStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [academyRetry, setAcademyRetry] = useState(0);
+  useEffect(() => {
+    if (mode !== 'workshop') return;
+    let active = true;
+    setAcademyStatus('loading');
+    getAcademyResources(true).then(rows => {
+      if (active) { setAcademyResources(rows); setAcademyStatus('ready'); }
+    }).catch(() => { if (active) setAcademyStatus('error'); });
+    return () => { active = false; };
+  }, [mode, academyRetry]);
+  const academySimulators = academyResources.filter(r => r.resource_type === 'simulator' && isHttpsUrl(r.external_url)).map(r => ({
+    id: r.id, name: r.title, focus: r.subtitle, desc: r.description, platform: r.platform, url: r.external_url,
+    covers: r.cover_url && isHttpsUrl(r.cover_url) ? [r.cover_url] : [], ...academyColors(r.accent_color),
+  }));
+  const academyGroups = Array.from(new Set(academyResources.filter(r => r.resource_type === 'configurator' && isHttpsUrl(r.external_url)).map(r => r.category || 'Otros'))).map(category => ({
+    category, items: academyResources.filter(r => r.resource_type === 'configurator' && isHttpsUrl(r.external_url) && (r.category || 'Otros') === category).map(r => ({
+      id: r.id, name: r.title, tag: r.subtitle, desc: r.description, url: r.external_url, badge: r.badge,
+      covers: r.cover_url && isHttpsUrl(r.cover_url) ? [r.cover_url] : [],
+      shortCode: r.short_code, iconType: r.icon_type, showTechnical: r.show_technical, ...academyColors(r.accent_color),
+    })),
+  }));
+
+  const [navigationReady, setNavigationReady] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('nebula.navigation.v1');
+      const allowed = ['freestyle','cinematic','spots','weather','community','regulations','workshop','tools'];
+      if (saved === 'simulators') { setMode('workshop'); setAcademyTab('simulators'); }
+      else if (saved && allowed.includes(saved)) {
+        setMode(saved as typeof mode);
+        const savedTab = localStorage.getItem('nebula.academy.tab.v1');
+        if (savedTab === 'workshop' || savedTab === 'simulators' || savedTab === 'calculators' || savedTab === 'learning' || savedTab === 'components') setAcademyTab(savedTab);
+      }
+    } catch { /* Storage unavailable */ }
+    setNavigationReady(true);
+  }, []);
+  useEffect(() => {
+    if (!navigationReady) return;
+    try { localStorage.setItem('nebula.navigation.v1', mode); } catch { /* Storage unavailable */ }
+  }, [mode, navigationReady]);
+  useEffect(() => {
+    if (!navigationReady) return;
+    try { localStorage.setItem('nebula.academy.tab.v1', academyTab); } catch { /* Storage unavailable */ }
+  }, [academyTab, navigationReady]);
+  const [pinReset, setPinReset] = useState(0);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [leagueMode, setLeagueMode] = useState<'irl' | 'sim'>('irl');
   const [activeTab, setActiveTab] = useState<
@@ -1085,8 +928,8 @@ export default function NebulaFlyHome() {
   const [password, setPassword] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [showUpdatePasswordModal, setShowUpdatePasswordModal] = useState(false);
-  const [authLang, setAuthLang] = useState<Lang>('es');
-  const authText = DICT[authLang].auth;
+  const { lang, dict } = useLanguage();
+  const authText = dict.auth;
   const [recoveringPilot, setRecoveringPilot] = useState(false);
   const [claimCode, setClaimCode] = useState('');
   const [generatedCode, setGeneratedCode] = useState('');
@@ -1107,7 +950,7 @@ export default function NebulaFlyHome() {
   const [submitting, setSubmitting] = useState(false);
 
   // Mapa, Spots y Clima por Spot
-  const [mapCenter, setMapCenter] = useState<[number, number]>([19.2725, -99.4614]);
+  const [mapCenter, setMapCenter] = useState<[number, number]>([20, 0]);
   const [selectedCoords, setSelectedCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [weatherTargetCoords, setWeatherTargetCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [weatherTargetLabel, setWeatherTargetLabel] = useState<string>('');
@@ -1121,9 +964,9 @@ export default function NebulaFlyHome() {
   const [showSpotModal, setShowSpotModal] = useState(false);
   const [editingSpotId, setEditingSpotId] = useState<string | null>(null);
   const [spotName, setSpotName] = useState('');
-  const [spotCountry, setSpotCountry] = useState('México');
-  const [spotCity, setSpotCity] = useState('Estado de México');
-  const [spotMunicipio, setSpotMunicipio] = useState('Ocoyoacac');
+  const [spotCountry, setSpotCountry] = useState('');
+  const [spotCity, setSpotCity] = useState('');
+  const [spotMunicipio, setSpotMunicipio] = useState('');
   const [spotType, setSpotType] = useState('Freestyle / Bando');
   const [spotRisk, setSpotRisk] = useState('Medio');
   const [spotAccess, setSpotAccess] = useState('Libre / Público');
@@ -1530,7 +1373,6 @@ export default function NebulaFlyHome() {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
         setMapCenter([lat, lng]);
-        setSelectedCoords({ lat, lng });
       },
       () => {
         alert('No se pudo obtener tu ubicación. Revisa los permisos de ubicación en el navegador.');
@@ -1678,9 +1520,9 @@ export default function NebulaFlyHome() {
   const openNewSpotModal = () => {
     setEditingSpotId(null);
     setSpotName('');
-    setSpotCountry('México');
-    setSpotCity('Estado de México');
-    setSpotMunicipio('Ocoyoacac');
+    setSpotCountry('');
+    setSpotCity('');
+    setSpotMunicipio('');
     setSpotType('Freestyle / Bando');
     setSpotRisk('Medio');
     setSpotAccess('Libre / Público');
@@ -1693,7 +1535,7 @@ export default function NebulaFlyHome() {
   const openEditSpotModal = (spot: SpotItem) => {
     setEditingSpotId(spot.id);
     setSpotName(spot.nombre);
-    setSpotCountry(spot.pais || 'México');
+    setSpotCountry(spot.pais || '');
     setSpotCity(spot.ciudad || '');
     setSpotMunicipio(spot.municipio || '');
     setSpotType(spot.tipo_vuelo || 'Freestyle / Bando');
@@ -1744,7 +1586,7 @@ export default function NebulaFlyHome() {
       }
     } else {
       if (!selectedCoords) {
-        alert('Haz clic en el mapa o usa "Mi Ubicación GPS" para marcar el pin.');
+        alert('Haz clic en el mapa para marcar el pin.');
         return;
       }
       const { error } = await supabase.from('spots').insert({
@@ -1883,9 +1725,9 @@ export default function NebulaFlyHome() {
       return matchesRank && matchesSearch;
     });
 
-  const availableCountries = Array.from(new Set(spots.map((s) => s.pais || 'México')));
+  const availableCountries = Array.from(new Set(spots.map((s) => s.pais || 'Sin país')));
   const filteredSpots = spots.filter((s) => {
-    const matchesCountry = spotCountryFilter === 'ALL' || (s.pais || 'México') === spotCountryFilter;
+    const matchesCountry = spotCountryFilter === 'ALL' || (s.pais || 'Sin país') === spotCountryFilter;
     const matchesFav = !onlyFavoriteSpots || favoriteSpotIds.includes(s.id);
     const q = spotSearchFilter.toLowerCase();
     const matchesQuery =
@@ -1925,7 +1767,7 @@ export default function NebulaFlyHome() {
     <div className="min-h-screen bg-[#050914] pb-24 md:pb-16 text-slate-100 selection:bg-[#00FF88] selection:text-[#050914] md:pb-0">
       {/* HEADER COMPACTO */}
       <header className="sticky top-0 z-40 border-b border-sky-400/15 bg-[#050914]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
+        <div className="mx-auto grid max-w-[1440px] grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 xl:grid-cols-[auto_minmax(0,1fr)_auto] px-4 py-2.5">
           <div className="flex items-center gap-2.5">
             <img
               src={NEBULA_LOGO_URL}
@@ -1937,17 +1779,16 @@ export default function NebulaFlyHome() {
             </h1>
           </div>
 
-          <nav className="order-3 hidden md:flex w-full items-center gap-1 overflow-x-auto rounded-full border border-sky-400/15 bg-[#091124] p-1 lg:order-2 lg:w-auto">
+          <nav className="col-span-2 row-start-2 hidden min-w-0 md:flex w-fit max-w-full justify-self-center items-center justify-center gap-1 flex-wrap rounded-2xl border border-sky-400/15 bg-[#091124] p-1 xl:col-span-1 xl:col-start-2 xl:row-start-1">
             {[
-              { id: 'freestyle', label: 'Freestyle', icon: Flame },
-              { id: 'cinematic', label: 'Cinemático', icon: Film },
-              { id: 'spots', label: 'Spots', icon: MapPin },
-              { id: 'weather', label: 'Clima', icon: CloudSun },
-              { id: 'community', label: 'Comunidad', icon: Video },
-              { id: 'regulations', label: 'Normatividad', icon: Scale },
-              { id: 'workshop', label: 'Taller', icon: Wrench },
-              { id: 'simulators', label: 'Simuladores', icon: Gamepad2 },
-              { id: 'tools', label: 'Herramientas', icon: Zap },
+              { id: 'freestyle', label: dict.nav.freestyle, icon: Flame },
+              { id: 'cinematic', label: dict.nav.cinematic, icon: Film },
+              { id: 'spots', label: dict.nav.spots, icon: MapPin },
+              { id: 'weather', label: dict.nav.weather, icon: CloudSun },
+              { id: 'community', label: dict.nav.community, icon: Video },
+              { id: 'regulations', label: dict.nav.regulations, icon: Scale },
+              { id: 'workshop', label: dict.nav.workshop, icon: Wrench },
+              { id: 'tools', label: dict.nav.tools, icon: Zap },
             ].map((nav) => {
               const IconComp = nav.icon;
               const isActive = mode === nav.id;
@@ -1955,7 +1796,7 @@ export default function NebulaFlyHome() {
                 <button
                   key={nav.id}
                   onClick={() => setMode(nav.id as any)}
-                  className={`flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap transition ${
+                  className={`flex min-h-[30px] shrink-0 items-center gap-1 rounded-full px-1.5 2xl:px-2 py-1 text-[11px] font-extrabold whitespace-nowrap transition ${
                     isActive
                       ? 'bg-[#00FF88] text-[#050914] shadow-[0_0_14px_rgba(0,255,136,0.35)]'
                       : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -1968,12 +1809,13 @@ export default function NebulaFlyHome() {
             })}
           </nav>
 
-          <div className="order-2 shrink-0 lg:order-3">
+          <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-self-end gap-1.5 xl:col-start-3">
+            <LanguageSelector />
             {currentUser && currentPilot ? (
               <div className="flex items-center gap-1 rounded-full border border-[#00FF88]/40 bg-[#091124] p-1 pl-2 shadow-[0_0_15px_rgba(0,255,136,0.12)]">
                 <button
                   onClick={() => openPilotDashboard(currentPilot)}
-                  title="Abrir mi perfil y estadísticas"
+                  title={dict.common.profile}
                   className="flex items-center gap-2 text-xs font-bold text-white transition hover:text-[#00FF88]"
                 >
                   {currentPilot.foto_url ? (
@@ -1985,7 +1827,7 @@ export default function NebulaFlyHome() {
                   ) : (
                     <User className="h-3.5 w-3.5 text-[#00FF88]" />
                   )}
-                  <span className="max-w-[110px] truncate">
+                  <span className="max-w-[50px] truncate sm:max-w-[85px] 2xl:max-w-[110px]">
                     {currentPilot.tag_piloto || currentPilot.nombre_piloto}
                   </span>
                   <span className="hidden rounded-full bg-[#00FF88]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#00FF88] sm:inline">
@@ -1994,7 +1836,7 @@ export default function NebulaFlyHome() {
                 </button>
                 <button
                   onClick={handleLogout}
-                  title="Cerrar sesión"
+                  title={authText.signout}
                   className="rounded-full p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -2006,7 +1848,7 @@ export default function NebulaFlyHome() {
                 className="flex items-center gap-1.5 rounded-full bg-[#00FF88] px-3.5 py-1.5 text-xs font-extrabold text-[#050914] shadow-[0_0_15px_rgba(0,255,136,0.3)] transition hover:bg-[#33ff9f]"
               >
                 <LogIn className="h-3.5 w-3.5" />
-                Entrar / Vincular
+                {dict.common.access}
               </button>
             )}
           </div>
@@ -2017,7 +1859,7 @@ export default function NebulaFlyHome() {
         {loading ? (
           <div className="flex h-64 flex-col items-center justify-center gap-3 text-slate-400">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#00FF88] border-t-transparent" />
-            <p className="text-sm">Sincronizando telemetría...</p>
+            <p className="text-sm">{dict.common.syncing}</p>
           </div>
         ) : mode === 'freestyle' ? (
           <div className="animate-hud-enter">
@@ -2026,14 +1868,14 @@ export default function NebulaFlyHome() {
               <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-4 transition hover:border-sky-400/35">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <Users className="h-4 w-4 text-sky-400" />
-                  Pilotos Activos
+                  {dict.views.activePilots}
                 </div>
                 <p className="mt-1 text-2xl font-black text-white">{pilots.length}</p>
               </div>
               <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-4 transition hover:border-sky-400/35">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <Flame className="h-4 w-4 text-[#00FF88]" />
-                  Catálogo {leagueMode === 'irl' ? 'Campo (IRL)' : 'Simulador'}
+                  {lang === 'en' ? (leagueMode === 'irl' ? 'Real-flight catalog (IRL)' : 'Simulator catalog') : `${dict.views.catalog} ${leagueMode === 'irl' ? dict.views.field : dict.views.simulator}`}
                 </div>
                 <p className="mt-1 text-2xl font-black text-white">{modeChallenges.length}</p>
               </div>
@@ -2043,7 +1885,7 @@ export default function NebulaFlyHome() {
               >
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <MapPin className="h-4 w-4 text-cyan-400" />
-                  Spots en Mapa
+                  {dict.views.mapSpots}
                 </div>
                 <p className="mt-1 text-2xl font-black text-white">{spots.length}</p>
               </div>
@@ -2053,12 +1895,12 @@ export default function NebulaFlyHome() {
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[#00FF88]">
                   <Crown className="h-4 w-4" />
-                  Líder #1 ({leagueMode === 'irl' ? 'IRL' : 'SIM'})
+                  {dict.views.leader} #1 ({leagueMode === 'irl' ? 'IRL' : 'SIM'})
                 </div>
                 <p className="mt-1 truncate text-xl font-black text-white">
                   {leaderXp > 0
                     ? leaderPilot?.tag_piloto || leaderPilot?.nombre_piloto
-                    : 'Sin líder aún'}
+                    : dict.views.noLeader}
                 </p>
               </div>
             </section>
@@ -2066,7 +1908,7 @@ export default function NebulaFlyHome() {
             {/* SELECTOR GLOBAL DE LIGA: CAMPO REAL (IRL) VS SIMULADOR FPV */}
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-400/20 bg-[#091124] p-3">
               <div className="flex items-center gap-2 text-xs font-extrabold text-slate-300">
-                <span>Modalidad de Ranking y Catálogo:</span>
+                <span>{dict.views.leagueMode}</span>
               </div>
               <div className="flex flex-1 gap-2 sm:flex-initial">
                 <button
@@ -2078,7 +1920,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Flame className="h-4 w-4" />
-                  Campo Real (IRL · 60 Retos)
+                  {dict.views.irl}
                 </button>
                 <button
                   onClick={() => setLeagueMode('sim')}
@@ -2089,7 +1931,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Gamepad2 className="h-4 w-4" />
-                  Simulador FPV (SIM · 60 Retos)
+                  {dict.views.sim}
                 </button>
               </div>
             </div>
@@ -2106,7 +1948,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Trophy className="h-4 w-4" />
-                  Ranking & Pilotos ({pilots.length})
+                  {dict.views.ranking} ({pilots.length})
                 </button>
                 <button
                   onClick={() => setActiveTab('challenges')}
@@ -2117,7 +1959,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Shield className="h-4 w-4" />
-                  Catálogo de Trucos ({modeChallenges.length})
+                  {dict.views.tricks} ({modeChallenges.length})
                 </button>
                 <button
                   onClick={() => setActiveTab('ranks_info')}
@@ -2128,7 +1970,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Award className="h-4 w-4" />
-                  Sistema de Rangos
+                  {dict.views.ranks}
                 </button>
 
                 {currentPilot?.role === 'admin' && (
@@ -2141,7 +1983,7 @@ export default function NebulaFlyHome() {
                     }`}
                   >
                     <ShieldCheck className="h-4 w-4" />
-                    Panel Admin ({totalAdminPending})
+                    {dict.views.admin} ({totalAdminPending})
                   </button>
                 )}
               </div>
@@ -2155,7 +1997,7 @@ export default function NebulaFlyHome() {
                     <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Buscar piloto por nombre, @Tag o drone..."
+                      placeholder={dict.views.search}
                       value={pilotSearch}
                       onChange={(e) => setPilotSearch(e.target.value)}
                       className="w-full rounded-xl border border-white/15 bg-[#050914] py-2 pl-8 pr-3 text-xs text-white focus:border-[#00FF88] focus:outline-none"
@@ -2172,7 +2014,7 @@ export default function NebulaFlyHome() {
                             : 'bg-[#050914] text-slate-300 hover:bg-white/10'
                         }`}
                       >
-                        {r === 'ALL' ? 'Todos' : r}
+                        {r === 'ALL' ? dict.views.all : r}
                       </button>
                     ))}
                   </div>
@@ -2180,7 +2022,7 @@ export default function NebulaFlyHome() {
 
                 {filteredPilots.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-xs text-slate-400">
-                    No se encontraron pilotos con ese criterio de búsqueda.
+                    {dict.views.noPilots}
                   </div>
                 ) : (
                   <div className="grid gap-4 md:grid-cols-2">
@@ -2210,7 +2052,7 @@ export default function NebulaFlyHome() {
                           {isTopLeader && (
                             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[#00FF88] px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#050914]">
                               <Crown className="h-3.5 w-3.5" />
-                              #1 Líder {leagueMode === 'irl' ? 'Campo IRL' : 'Simulador'}
+                              #1 {dict.views.leader} {leagueMode === 'irl' ? dict.views.fieldLeader : dict.views.simulator}
                             </div>
                           )}
 
@@ -2268,14 +2110,14 @@ export default function NebulaFlyHome() {
                                 <span className="text-xs text-[#00FF88]">XP</span>
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                {realApprovedCount} / 60 retos
+                                {realApprovedCount} / 60 {dict.views.challenges}
                               </p>
                             </div>
                           </div>
 
                           <div className="mt-4">
                             <div className="mb-1 flex justify-between text-[11px] text-slate-400">
-                              <span>Ver perfil completo (IRL + SIM)</span>
+                              <span>{dict.views.fullProfile}</span>
                               <span>
                                 {activeXp.toLocaleString()} / {rankInfo.nextXp.toLocaleString()} XP
                               </span>
@@ -2314,7 +2156,7 @@ export default function NebulaFlyHome() {
                               : 'border border-sky-400/15 bg-[#091124] text-slate-300 hover:bg-white/10'
                           }`}
                         >
-                          {tier === 'ALL' ? `Todos (${modeChallenges.length})` : tier}
+                          {tier === 'ALL' ? `${lang === 'en' ? 'All' : 'Todos'} (${modeChallenges.length})` : tier}
                         </button>
                       )
                     )}
@@ -2323,8 +2165,8 @@ export default function NebulaFlyHome() {
                   {currentPilot && (
                     <div className="flex items-center gap-2 rounded-xl border border-[#00FF88]/40 bg-[#00FF88]/10 px-3.5 py-1.5 text-xs font-extrabold text-[#00FF88]">
                       <CheckCircle2 className="h-4 w-4" />
-                      Tu progreso {leagueMode.toUpperCase()}: {myCompletedInCurrentMode} /{' '}
-                      {modeChallenges.length} dominados
+                      {lang === 'en' ? 'Your progress' : 'Tu progreso'} {leagueMode.toUpperCase()}: {myCompletedInCurrentMode} /{' '}
+                      {modeChallenges.length} {lang === 'en' ? 'mastered' : 'dominados'}
                     </div>
                   )}
                 </div>
@@ -2375,7 +2217,7 @@ export default function NebulaFlyHome() {
                               {isCompleted ? (
                                 <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-[#00FF88] px-2 py-0.5 text-[10px] font-black uppercase text-[#050914] shadow-md">
                                   <CheckCircle2 className="h-3 w-3" />
-                                  Dominado · {ch.id}
+                                  {lang === 'en' ? 'Mastered ·' : 'Dominado ·'} {ch.id}
                                 </span>
                               ) : (
                                 <span className="absolute left-2.5 top-2.5 rounded bg-black/80 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-300 backdrop-blur-sm">
@@ -2385,7 +2227,7 @@ export default function NebulaFlyHome() {
 
                               {ch.featured && (
                                 <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase text-black shadow-md">
-                                  <Star className="h-3 w-3 fill-current" /> Reto Semanal +25% XP
+                                  <Star className="h-3 w-3 fill-current" /> {lang === 'en' ? 'Weekly challenge +25% XP' : 'Reto Semanal +25% XP'}
                                 </span>
                               )}
 
@@ -2442,12 +2284,12 @@ export default function NebulaFlyHome() {
                           {isCompleted ? (
                             <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#00FF88] px-3 py-2 text-xs font-black text-[#050914] shadow-[0_0_15px_rgba(0,255,136,0.25)]">
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              Completado
+                              {lang === 'en' ? 'Completed' : 'Completado'}
                             </span>
                           ) : userSub?.estado === 'pendiente' ? (
                             <span className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-300">
                               <Clock className="h-3.5 w-3.5" />
-                              En Revisión
+                              {lang === 'en' ? 'Under review' : 'En Revisión'}
                             </span>
                           ) : (
                             <button
@@ -2461,7 +2303,7 @@ export default function NebulaFlyHome() {
                               className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:border-[#00FF88] hover:bg-[#00FF88]/20 hover:text-[#00FF88]"
                             >
                               <FolderUp className="h-3.5 w-3.5" />
-                              Subir Clip
+                              {lang === 'en' ? 'Upload clip' : 'Subir Clip'}
                             </button>
                           )}
                         </div>
@@ -2478,11 +2320,11 @@ export default function NebulaFlyHome() {
                 <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
                     <Award className="h-4 w-4" />
-                    Progresión Competitiva Nebula Fly
+                    {lang === 'en' ? 'Nebula Fly competitive progression' : 'Progresión Competitiva Nebula Fly'}
                   </div>
-                  <h2 className="mt-1 text-2xl font-black text-white">Sistema de Rangos</h2>
+                  <h2 className="mt-1 text-2xl font-black text-white">{lang === 'en' ? 'Rank system' : 'Sistema de Rangos'}</h2>
                   <p className="mt-1 text-xs text-slate-300 sm:text-sm">
-                    Visualiza tu rango actual tanto en Campo Real (IRL) como en Simulador FPV (SIM) escalando desde Bronze hasta Onyx.
+                    {lang === 'en' ? 'View your current rank in real flight (IRL) and FPV simulation (SIM), from Bronze to Onyx.' : 'Visualiza tu rango actual tanto en Campo Real (IRL) como en Simulador FPV (SIM) escalando desde Bronze hasta Onyx.'}
                   </p>
                 </div>
 
@@ -2515,12 +2357,12 @@ export default function NebulaFlyHome() {
                               </h3>
                               {isMyIrlRank && (
                                 <span className="rounded-full bg-[#00FF88] px-2.5 py-0.5 text-[10px] font-black text-[#050914]">
-                                  🔥 TU RANGO IRL
+                                  {lang === 'en' ? '🔥 YOUR IRL RANK' : '🔥 TU RANGO IRL'}
                                 </span>
                               )}
                               {isMySimRank && (
                                 <span className="rounded-full bg-cyan-400 px-2.5 py-0.5 text-[10px] font-black text-[#050914]">
-                                  🎮 TU RANGO SIM
+                                  {lang === 'en' ? '🎮 YOUR SIM RANK' : '🎮 TU RANGO SIM'}
                                 </span>
                               )}
                             </div>
@@ -2532,7 +2374,7 @@ export default function NebulaFlyHome() {
                         </div>
 
                         <p className="text-xs leading-relaxed text-slate-300 sm:max-w-md">
-                          {rank.desc}
+                          {lang === 'en' ? (['Reserved for exceptional pilots. Absolute flow, surgical precision and total control.', 'Elite pilots with extremely clean execution and advanced mastery.', 'Advanced precision, speed and technical control.', 'Greater drone mastery, solid execution and aggressive flow.', 'Pilots begin linking lines with greater control and consistency.', 'First flights. Basic control and adaptation to freestyle.'][idx] ?? rank.desc) : rank.desc}
                         </p>
                       </div>
                     );
@@ -2543,16 +2385,29 @@ export default function NebulaFlyHome() {
 
             {/* TAB 4: PANEL ADMIN */}
             {activeTab === 'admin' && currentPilot?.role === 'admin' && (
-              <div className="space-y-8">
-                <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-5">
-                  <h2 className="text-lg font-extrabold text-amber-300">
-                    Panel de Control · Admin Nebula Fly
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Valida o ajusta trucos en campo/simulador en tiempo real, edita o crea ejercicios con link de YouTube y destaca el Reto Semanal (+25%).
-                  </p>
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-[#00FF88]/25 bg-[#091124] p-4 sm:p-6">
+                  <h2 className="flex items-center gap-2 text-xl font-black text-white"><ShieldCheck className="h-6 w-6 text-[#00FF88]" /> Nebula Admin</h2>
+                  <p className="mt-1 text-xs text-slate-400">Centro de administración · Selecciona un sector para gestionar su contenido.</p>
+                  <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+                    {([
+                      { id: 'league', title: 'Liga Freestyle', description: 'Validación, trucos y retos', Icon: Trophy },
+                      { id: 'cinematic', title: 'Cinemático', description: 'Moderación de videos', Icon: Film },
+                      { id: 'pilots', title: 'Pilotos', description: 'Perfiles, roles y recuperación', Icon: Users },
+                      { id: 'regulations', title: 'Normatividad', description: 'Regulaciones y sugerencias', Icon: Scale },
+                      { id: 'academy', title: 'Academia', description: 'Configuradores y simuladores FPV', Icon: GraduationCap },
+                    ] as const).map(({ id, title, description, Icon }) => (
+                      <button key={id} type="button" aria-pressed={adminSector === id} onClick={() => setAdminSector(id)} className={`min-w-0 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88] ${adminSector === id ? 'border-[#00FF88]/60 bg-[#00FF88]/10' : 'border-white/10 bg-[#050914] hover:border-[#00FF88]/30'}`}>
+                        <Icon className="mb-2 h-5 w-5 text-[#00FF88]" />
+                        <span className="block text-xs font-extrabold text-white sm:text-sm">{title}</span>
+                        <span className="mt-1 block text-[10px] text-slate-400 sm:text-xs">{description}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-
+                {adminSector === 'academy' && <AcademyAdmin />}
+                {adminSector === 'league' && (
+                  <div className="space-y-5">
                 {/* 0. VALIDADOR RÁPIDO EN CAMPO / SIMULADOR */}
                 <div className="space-y-4 rounded-2xl border border-[#00FF88]/35 bg-[#091124] p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2627,7 +2482,6 @@ export default function NebulaFlyHome() {
                     </div>
                   )}
                 </div>
-
                 {/* 0.5 EDITOR / CREADOR DE CATÁLOGO DE TRUCOS (CON LINK DE YOUTUBE Y RETO SEMANAL) */}
                 <div className="space-y-4 rounded-2xl border border-sky-400/25 bg-[#091124] p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2813,7 +2667,6 @@ export default function NebulaFlyHome() {
                     ))}
                   </div>
                 </div>
-
                 {/* 1. RETOS PENDIENTES */}
                 <div className="space-y-3">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -2898,7 +2751,10 @@ export default function NebulaFlyHome() {
                     })
                   )}
                 </div>
-
+                  </div>
+                )}
+                {adminSector === 'cinematic' && (
+                  <div className="space-y-5">
                 {/* 2. VIDEOS POR APROBAR */}
                 <div className="space-y-3">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -2954,7 +2810,10 @@ export default function NebulaFlyHome() {
                     </div>
                   )}
                 </div>
-
+                  </div>
+                )}
+                {adminSector === 'pilots' && (
+                  <div className="space-y-5">
                 {/* 3. AUDITORÍA DE PILOTOS & GESTIÓN DE ADMINS */}
                 <div className="space-y-3">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -3041,7 +2900,10 @@ export default function NebulaFlyHome() {
                     </table>
                   </div>
                 </div>
-
+                  </div>
+                )}
+                {adminSector === 'regulations' && (
+                  <div className="space-y-5">
                 {/* 4. EDITAR NORMATIVIDAD + SUGERENCIAS RECIBIDAS */}
                 <div className="space-y-4">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -3154,13 +3016,15 @@ export default function NebulaFlyHome() {
                     </div>
                   )}
                 </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
         ) : mode === 'spots' ? (
           /* MÓDULO MAPA DE SPOTS */
           <div className="animate-hud-enter space-y-6">
-            <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-6">
+            <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-3 sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-black text-white">Mapa Táctico de Spots FPV</h2>
@@ -3182,7 +3046,7 @@ export default function NebulaFlyHome() {
                         setShowAuthModal(true);
                       } else if (!selectedCoords) {
                         alert(
-                          'Primero haz clic en el mapa con la herramienta "Marcar Spot" (o presiona Mi Ubicación GPS) para colocar el pin.'
+                          'Primero haz clic en el mapa con la herramienta "Marcar Spot" para colocar el pin.'
                         );
                       } else {
                         openNewSpotModal();
@@ -3201,7 +3065,8 @@ export default function NebulaFlyHome() {
                   <span>
                     📍 Pin marcado en: <strong>{selectedCoords.lat}, {selectedCoords.lng}</strong>
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { setSelectedCoords(null); setPinReset(n => n + 1); }} className="rounded-lg border border-red-400/40 px-3 py-1 font-bold text-red-300">Limpiar pin</button>
                     <button
                       onClick={() => {
                         setWeatherTargetCoords(selectedCoords);
@@ -3228,6 +3093,7 @@ export default function NebulaFlyHome() {
               <SpotMap
                 spots={filteredSpots}
                 selectedCoords={selectedCoords}
+                pinReset={pinReset}
                 onSelectCoords={(lat, lng) => setSelectedCoords({ lat, lng })}
                 onSelectSpot={(spot) => setActiveSpot(spot)}
                 center={mapCenter}
@@ -3303,16 +3169,16 @@ export default function NebulaFlyHome() {
                             : 'border-sky-400/15 bg-[#091124]/90 hover:border-sky-400/40'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <h4 className="font-bold text-white">{spot.nombre}</h4>
                             <p className="mt-0.5 text-xs text-[#00FF88]">
-                              {spot.pais || 'México'} · {spot.ciudad}
+                              {spot.pais || 'Sin país'} · {spot.ciudad}
                               {spot.municipio ? ` · ${spot.municipio}` : ''} · {spot.tipo_vuelo}
                             </p>
                           </div>
                           <div
-                            className="flex flex-wrap items-center gap-1.5"
+                            className="flex shrink-0 flex-nowrap items-center gap-1.5"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {spot.latitud != null && spot.longitud != null && (
@@ -3485,32 +3351,41 @@ export default function NebulaFlyHome() {
               }
             />
           </div>
-        ) : mode === 'simulators' ? (
-          /* SIMULADORES FPV CON FALLBACK INFALIBLE DE PORTADAS + PREVIEW VIDEO */
+        ) : mode === 'workshop' ? (
+          <section className="animate-hud-enter space-y-6">
+            <WorkshopHub active={academyTab} onChange={setAcademyTab} lang={lang} />
+            {academyTab === 'learning' || academyTab === 'components' ? <WorkshopKnowledge tab={academyTab} /> : academyTab === 'calculators' ? <EngineeringLab /> : academyStatus !== 'ready' ? (
+              <div role="status" className="rounded-2xl border border-[#00FF88]/25 bg-[#091124] p-6 text-slate-300">
+                {academyStatus === 'loading' ? dict.common.loadingResources : dict.common.resourceError}
+                {academyStatus === 'error' && <button className="ml-3 text-[#00FF88]" onClick={() => setAcademyRetry(v => v + 1)}>{dict.common.retry}</button>}
+              </div>
+            ) : (academyTab === 'simulators' ? academySimulators.length === 0 : academyGroups.length === 0) ? (
+              <p className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-slate-300">No hay recursos publicados.</p>
+            ) : academyTab === 'simulators' ? (
           <section className="animate-hud-enter space-y-6">
             <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
                 <Gamepad2 className="h-4 w-4" />
-                Entrenamiento Virtual & Memoria Muscular
+                {dict.simulators.badge}
               </div>
               <h2 className="mt-2 text-2xl font-black text-white">
-                Simuladores FPV Recomendados
+                {dict.simulators.title}
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-300">
-  Plataformas recomendadas para entrenar memoria muscular, rates y control en PC/Mac antes de volar en campo.
+  {dict.simulators.subtitle}
 </p>
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {SIMULATORS_LIST.map((sim) => {
+              {academySimulators.map((sim) => {
                 return (
                   <div
-                    key={sim.name}
+                    key={sim.id}
                     className={`group flex flex-col justify-between overflow-hidden rounded-2xl border bg-[#091124] transition duration-300 hover:-translate-y-1 hover:shadow-xl ${sim.accent}`}
                   >
                     <div>
                       <div className="relative h-40 w-full overflow-hidden bg-[#050914]">
-                        <SimulatorCoverImage covers={sim.covers} name={sim.name} />
+                        <SimulatorCoverImage key={sim.covers.join("|")} covers={sim.covers} name={sim.name} />
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#091124] via-transparent to-black/30" />
                         <span className="absolute left-2.5 top-2.5 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white backdrop-blur-sm">
                           {sim.platform}
@@ -3530,15 +3405,14 @@ export default function NebulaFlyHome() {
                       rel="noreferrer"
                       className="block border-t border-white/10 px-4 py-3 text-xs font-extrabold text-[#00FF88] hover:bg-white/5"
                     >
-                      Ir a Descarga / Steam →
+                      {dict.simulators.cta} →
                     </a>
                   </div>
                 );
               })}
             </div>
           </section>
-        ) : mode === 'workshop' ? (
-          /* SECCIÓN TALLER FPV */
+            ) : (
           <section className="animate-hud-enter space-y-8">
             <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
@@ -3553,7 +3427,7 @@ export default function NebulaFlyHome() {
               </p>
             </div>
 
-            {WORKSHOP_TOOLS.map((group) => (
+            {academyGroups.map((group) => (
               <div key={group.category} className="space-y-3">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
                   {group.category}
@@ -3561,7 +3435,7 @@ export default function NebulaFlyHome() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {group.items.map((tool) => (
                     <a
-                      key={tool.name}
+                      key={tool.id}
                       href={tool.url}
                       target="_blank"
                       rel="noreferrer"
@@ -3571,27 +3445,20 @@ export default function NebulaFlyHome() {
                         <div
                           className={`relative flex h-28 w-full flex-col justify-between overflow-hidden bg-gradient-to-br p-4 ${tool.gradient}`}
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between relative z-10">
                             <span className="rounded-md bg-black/50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white backdrop-blur-sm">
                               {tool.badge}
                             </span>
                             <ExternalLink className="h-4 w-4 text-white/75 transition group-hover:scale-110" />
                           </div>
 
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#050914]/80">
-                              {tool.iconType === 'fc' ? (
-                                <Cpu className="h-5 w-5" />
-                              ) : tool.iconType === 'radio' ? (
-                                <Radio className="h-5 w-5" />
-                              ) : (
-                                <Eye className="h-5 w-5" />
-                              )}
-                            </div>
-                            <span className="font-mono text-base font-black tracking-wider text-white">
-                              {tool.shortCode}
-                            </span>
-                          </div>
+                          {tool.covers.length > 0 && <div className="absolute inset-0"><SimulatorCoverImage key={tool.covers.join("|")} covers={tool.covers} name={tool.name} /><div className="absolute inset-0 bg-black/40" /></div>}
+                          {tool.showTechnical && <div className="relative flex items-center gap-2.5">
+                            {tool.iconType !== 'none' && <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#050914]/80">
+                              {tool.iconType === 'radio' ? <Radio className="h-5 w-5" /> : tool.iconType === 'vtx' ? <Eye className="h-5 w-5" /> : tool.iconType === 'gps' ? <Navigation className="h-5 w-5" /> : tool.iconType === 'esc' ? <Zap className="h-5 w-5" /> : tool.iconType === 'tool' ? <Wrench className="h-5 w-5" /> : tool.iconType === 'sim' ? <Gamepad2 className="h-5 w-5" /> : <Cpu className="h-5 w-5" />}
+                            </div>}
+                            <span className="min-w-0 break-words font-mono text-sm font-black tracking-wider text-white">{tool.shortCode}</span>
+                          </div>}
                         </div>
 
                         <div className="p-4">
@@ -3610,19 +3477,21 @@ export default function NebulaFlyHome() {
               </div>
             ))}
           </section>
+            )}
+          </section>
         ) : mode === 'regulations' ? (
           /* MÓDULO NORMATIVIDAD */
           <section className="animate-hud-enter space-y-6">
             <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
                 <Scale className="h-4 w-4" />
-                Seguridad Aérea & Marco Legal Internacional
+                {lang === 'en' ? "Air Safety & International Legal Framework" : "Seguridad Aérea & Marco Legal Internacional"}
               </div>
               <h2 className="mt-2 text-2xl font-black text-white">
-                Normatividad Oficial de Drones por País
+                {lang === 'en' ? "Official Drone Regulations by Country" : "Normatividad Oficial de Drones por País"}
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-300">
-                Selecciona una bandera para consultar las reglas aeronáuticas vigentes, recomendaciones de campo y mapas oficiales de zonas restringidas.
+                {lang === 'en' ? "Select a flag to view current aviation regulations, field recommendations and official restricted-area maps." : "Selecciona una bandera para consultar las reglas aeronáuticas vigentes, recomendaciones de campo y mapas oficiales de zonas restringidas."}
               </p>
 
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
@@ -3683,7 +3552,7 @@ export default function NebulaFlyHome() {
                 </p>
 
                 <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-950/20 p-3.5 text-xs text-amber-200">
-                  💡 <strong>Recomendación para pilotos:</strong> {activeRegulation.tips}
+                  💡 <strong>{lang === 'en' ? "Pilot recommendation:" : "Recomendación para pilotos:"}</strong> {activeRegulation.tips}
                 </div>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -3693,7 +3562,7 @@ export default function NebulaFlyHome() {
                     rel="noreferrer"
                     className="flex items-center justify-between rounded-xl border border-white/15 bg-[#050914] p-4 text-xs font-bold text-white transition hover:border-[#00FF88]/50"
                   >
-                    <span>Consultar Reglamento Oficial ({activeRegulation.country})</span>
+                    <span>{lang === 'en' ? 'View official regulations' : 'Consultar Reglamento Oficial'} ({activeRegulation.country})</span>
                     <ExternalLink className="h-4 w-4 text-[#00FF88]" />
                   </a>
                   <a
@@ -3709,15 +3578,15 @@ export default function NebulaFlyHome() {
 
                 <div className="mt-6 border-t border-white/10 pt-5">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    ¿Cambió alguna ley o enlace en {activeRegulation.country}? Envía una nota al Admin
+                    {lang === 'en' ? `Has a law or link changed in ${activeRegulation.country}? Send a note to the admin` : `¿Cambió alguna ley o enlace en ${activeRegulation.country}? Envía una nota al Admin`}
                   </h4>
                   <form onSubmit={handleSendRegSuggestion} className="mt-2.5 flex gap-2">
                     <input
                       type="text"
                       placeholder={
                         currentPilot
-                          ? `Sugerir actualización normativa para ${activeRegulation.country}...`
-                          : 'Inicia sesión para enviar sugerencias al Admin'
+                          ? (lang === 'en' ? `Suggest a regulatory update for ${activeRegulation.country}...` : `Sugerir actualización normativa para ${activeRegulation.country}...`)
+                          : (lang === 'en' ? 'Sign in to send suggestions to the admin' : 'Inicia sesión para enviar sugerencias al Admin')
                       }
                       disabled={!currentPilot}
                       value={regSuggestion}
@@ -3729,7 +3598,7 @@ export default function NebulaFlyHome() {
                       disabled={!currentPilot || sendingRegTip}
                       className="rounded-xl bg-[#00FF88] px-4 py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f] disabled:opacity-40"
                     >
-                      Enviar al Admin
+                      {lang === 'en' ? "Send to Admin" : "Enviar al Admin"}
                     </button>
                   </form>
                 </div>
@@ -3743,19 +3612,17 @@ export default function NebulaFlyHome() {
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
                   <Sparkles className="h-4 w-4" />
-                  {mode === 'cinematic'
-                    ? 'Vitrina Cinemática & Long Range'
-                    : 'Feed de Comunidad · Canales Oficiales y Sesiones'}
+                  {mode === 'cinematic' ? dict.views.cinematicBadge : dict.views.communityBadge}
                 </div>
                 <h2 className="mt-2 text-2xl font-black text-white">
                   {mode === 'cinematic'
-                    ? 'Producción Aérea, Chases y Exploración'
-                    : 'Conecta con la Comunidad Nebula Fly'}
+                    ? dict.views.cinematicTitle
+                    : dict.views.communityTitle}
                 </h2>
                 <p className="mt-1 max-w-2xl text-sm text-slate-300">
                   {mode === 'cinematic'
-                    ? 'Proyectos destacados aprobados por Admins. Vota con corazón tus favoritos para destacarlos.'
-                    : 'Únete a nuestros grupos oficiales para coordinar quedadas de vuelo, resolver dudas de armado y compartir tus clips.'}
+                    ? dict.views.cinematicDesc
+                    : dict.views.communityDesc}
                 </p>
               </div>
 
@@ -3769,7 +3636,7 @@ export default function NebulaFlyHome() {
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    🔥 Más Votados
+                    {dict.views.popular}
                   </button>
                   <button
                     onClick={() => setVideoSort('recent')}
@@ -3779,7 +3646,7 @@ export default function NebulaFlyHome() {
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    🕒 Recientes
+                    {dict.views.recent}
                   </button>
                 </div>
 
@@ -3795,7 +3662,7 @@ export default function NebulaFlyHome() {
                   className="flex items-center gap-2 rounded-xl bg-[#00FF88] px-4 py-2.5 text-xs font-extrabold text-[#050914] shadow-[0_0_15px_rgba(0,255,136,0.25)] hover:bg-[#33ff9f]"
                 >
                   <Plus className="h-4 w-4" />
-                  {mode === 'cinematic' ? 'Enviar a Vitrina' : 'Enviar Clip a Comunidad'}
+                  {mode === 'cinematic' ? dict.views.submitShowcase : dict.views.submitCommunity}
                 </button>
               </div>
             </div>
@@ -3810,11 +3677,11 @@ export default function NebulaFlyHome() {
                 >
                   <div>
                     <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[10px] font-extrabold uppercase text-indigo-300">
-                      Servidor Oficial
+                      {dict.views.officialServer}
                     </span>
                     <h3 className="mt-2 text-lg font-black text-white">Discord Nebula Fly</h3>
                     <p className="mt-0.5 text-xs text-slate-300">
-                      Canales de voz, soporte Betaflight, quedadas y torneos.
+                      {dict.views.discordDesc}
                     </p>
                   </div>
                   <ExternalLink className="h-5 w-5 shrink-0 text-indigo-300 transition group-hover:scale-110" />
@@ -3828,11 +3695,11 @@ export default function NebulaFlyHome() {
                 >
                   <div>
                     <span className="rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-extrabold uppercase text-sky-300">
-                      Chat Directo
+                      {dict.views.directChat}
                     </span>
-                    <h3 className="mt-2 text-lg font-black text-white">Telegram Oficial</h3>
+                    <h3 className="mt-2 text-lg font-black text-white">{dict.views.telegram}</h3>
                     <p className="mt-0.5 text-xs text-slate-300">
-                      Avisos rápidos de vuelos en el spot, clima y compra/venta FPV.
+                      {dict.views.telegramDesc}
                     </p>
                   </div>
                   <Send className="h-5 w-5 shrink-0 text-sky-300 transition group-hover:scale-110" />
@@ -3850,7 +3717,7 @@ export default function NebulaFlyHome() {
                     </span>
                     <h3 className="mt-2 text-lg font-black text-white">Instagram Nebula Fly</h3>
                     <p className="mt-0.5 text-xs text-slate-300">
-                      Síguenos y etiquétanos en tus reels para destacar en la comunidad.
+                      {dict.views.instagramDesc}
                     </p>
                   </div>
                   <ExternalLink className="h-5 w-5 shrink-0 text-fuchsia-300 transition group-hover:scale-110" />
@@ -3862,10 +3729,10 @@ export default function NebulaFlyHome() {
               <div className="rounded-2xl border border-dashed border-white/15 bg-[#091124]/60 p-10 text-center">
                 <Film className="mx-auto h-8 w-8 text-[#00FF88]" />
                 <h3 className="mt-3 text-base font-bold text-white">
-                  Aún no hay videos aprobados en esta sección
+                  {dict.views.noVideos}
                 </h3>
                 <p className="mx-auto mt-1 max-w-md text-xs text-slate-400">
-                  Envía tu enlace de YouTube, Instagram Reel o Drive para que un Admin lo revise y publique.
+                  {dict.views.videoHelp}
                 </p>
               </div>
             ) : (
@@ -3923,10 +3790,10 @@ export default function NebulaFlyHome() {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#050914]/95 backdrop-blur-xl px-2 py-2">
         <div className="grid grid-cols-5 items-center gap-1">
           {[
-            { id: 'freestyle', label: 'Liga', icon: Flame },
-            { id: 'spots', label: 'Spots', icon: MapPin },
-            { id: 'weather', label: 'Clima', icon: CloudSun },
-            { id: 'tools', label: 'Campo', icon: Zap },
+            { id: 'freestyle', label: dict.nav.mobileLeague, icon: Flame },
+            { id: 'spots', label: dict.nav.spots, icon: MapPin },
+            { id: 'weather', label: dict.nav.weather, icon: CloudSun },
+            { id: 'tools', label: dict.nav.mobileField, icon: Zap },
           ].map((item) => {
             const IconC = item.icon;
             const active = mode === item.id && !mobileMoreOpen;
@@ -3954,13 +3821,13 @@ export default function NebulaFlyHome() {
             onClick={() => setMobileMoreOpen((prev) => !prev)}
             className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-extrabold transition-all ${
               mobileMoreOpen ||
-              ['cinematic', 'community', 'regulations', 'workshop', 'simulators'].includes(mode)
+              ['cinematic', 'community', 'regulations', 'workshop'].includes(mode)
                 ? 'text-[#00FF88] bg-[#00FF88]/10'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <span className="text-sm leading-none h-4 flex items-center">☰</span>
-            <span>Más</span>
+            <span>{dict.nav.mobileMore}</span>
           </button>
         </div>
       </nav>
@@ -3977,23 +3844,22 @@ export default function NebulaFlyHome() {
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <span className="text-xs font-extrabold uppercase tracking-wider text-[#00FF88]">
-                Módulos Nebula Fly
+                {dict.moreMenu.title}
               </span>
               <button
                 onClick={() => setMobileMoreOpen(false)}
                 className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-white/5"
               >
-                Cerrar ✕
+                {dict.moreMenu.close} ✕
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               {[
-                { id: 'cinematic', label: 'Cinemático', desc: 'Toma y color', icon: Film },
-                { id: 'community', label: 'Comunidad', desc: 'Clips y grupos', icon: Video },
-                { id: 'regulations', label: 'Normatividad', desc: 'Leyes por país', icon: Scale },
-                { id: 'workshop', label: 'Taller FPV', desc: 'Betaflight / AM32', icon: Wrench },
-                { id: 'simulators', label: 'Simuladores', desc: 'Entrenamiento PC', icon: Gamepad2 },
+                { id: 'cinematic', label: dict.nav.cinematic, desc: dict.moreMenu.cinematicDesc, icon: Film },
+                { id: 'community', label: dict.nav.community, desc: dict.moreMenu.communityDesc, icon: Video },
+                { id: 'regulations', label: dict.nav.regulations, desc: dict.moreMenu.regulationsDesc, icon: Scale },
+                { id: 'workshop', label: dict.nav.workshop, desc: dict.moreMenu.workshopDesc, icon: Wrench },
               ].map((item) => {
                 const IconC = item.icon;
                 const active = mode === item.id;
@@ -4748,7 +4614,7 @@ export default function NebulaFlyHome() {
           <div className="animate-hud-enter w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-extrabold text-white">{profileRequired ? authText.complete : authText.title}</h3>
-              <button type="button" className="text-xs text-emerald-300" onClick={() => setAuthLang(authLang === 'es' ? 'en' : 'es')}>{authLang === 'es' ? 'EN' : 'ES'}</button>
+              <LanguageSelector />
               <button disabled={authLoading} onClick={() => { setShowAuthModal(false); setClaimCode(''); }} className="text-slate-400"><X className="h-5 w-5" /></button>
             </div>
             {!profileRequired && <div className="mt-4 grid grid-cols-3 rounded-xl bg-[#050914] p-1">

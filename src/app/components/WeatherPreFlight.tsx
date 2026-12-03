@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   Sun, Sunrise, Sunset, Navigation, Search, MapPin,
   AlertTriangle, CheckCircle2, XCircle, RefreshCw
@@ -54,10 +54,22 @@ const WEATHER_CODES: Record<number, { label: string; icon: string }> = {
   95: { label: 'Tormenta eléctrica', icon: '⛈️' },
 };
 
-function getWindColor(ms: number) {
+const aircraftPresets = {
+  general: {label:'General',wind:5,gust:5,rain:10},
+  whoop: {label:'Tiny Whoop',wind:2,gust:3,rain:0},
+  cinewhoop: {label:'Cinewhoop',wind:3,gust:4,rain:5},
+  freestyle: {label:'Freestyle FPV',wind:5,gust:5,rain:10},
+  longrange: {label:'Long Range FPV',wind:4,gust:5,rain:5},
+};
+type AircraftProfile = {preset:keyof typeof aircraftPresets;wind:number;gust:number;rain:number};
+const defaultAircraft:AircraftProfile={preset:'general',wind:5,gust:5,rain:10};
+function validAircraft(v:any):v is AircraftProfile {
+ return !!v && Object.prototype.hasOwnProperty.call(aircraftPresets,v.preset) && typeof v.wind==='number' && v.wind>=0.5 && v.wind<=8.5 && typeof v.gust==='number' && v.gust>=0.5 && v.gust<=11 && typeof v.rain==='number' && v.rain>=0 && v.rain<=10;
+}
+function getWindColor(ms: number, limit=5, danger=8.5) {
   if (!Number.isFinite(ms)) return 'text-slate-400';
-  if (ms < 5) return 'text-[#00ff88]';
-  if (ms < 8.5) return 'text-amber-400';
+  if (ms < limit) return 'text-[#00ff88]';
+  if (ms < danger) return 'text-amber-400';
   return 'text-rose-400';
 }
 
@@ -65,6 +77,25 @@ function getWindCardinal(deg: number) {
   if (!Number.isFinite(deg)) return '—';
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   return dirs[Math.round(deg / 45) % 8];
+}
+
+// Compact disclosure with native buttons: Tab, Enter, Space and Escape.
+function CompactPicker({label,value,options,onChange}:{label:string;value:string;options:{value:string;label:string}[];onChange:(value:string)=>void}) {
+  const [open,setOpen]=useState(false);
+  const root=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const id=useId();
+  useEffect(()=>{
+    if(!open)return;
+    const outside=(e:PointerEvent)=>{if(e.target instanceof Node && !root.current?.contains(e.target))setOpen(false);};
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  return <div ref={root} className="relative inline-flex flex-wrap items-center gap-2 max-w-full text-xs" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}} onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();setOpen(false);trigger.current?.focus();}}}>
+    <span id={id+'-label'}>{label}</span>
+    <button ref={trigger} type="button" disabled={!options.length} aria-expanded={open} aria-controls={id} aria-labelledby={id+'-label '+id+'-value'} className="flex items-center gap-2 rounded-lg border border-white/20 bg-[#050811] px-3 py-2 min-h-[40px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={()=>setOpen(v=>!v)}><span id={id+'-value'}>{options.find(o=>o.value===value)?.label||'Sin datos'}</span><span aria-hidden="true">{open?'▴':'▾'}</span></button>
+    {open&&<div id={id} role="group" aria-labelledby={id+'-label'} className="absolute top-full left-0 z-30 mt-1 w-max max-w-full min-w-[150px] max-h-60 overflow-y-auto rounded-lg border border-slate-600 bg-[#111d2c] p-1 shadow-xl">{options.map(o=><button key={o.value} type="button" aria-pressed={o.value===value} onClick={()=>{onChange(o.value);setOpen(false);trigger.current?.focus();}} className={'flex w-full items-center justify-between gap-3 rounded px-3 py-2 min-h-[40px] text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+(o.value===value?'bg-[#103b30] text-[#00ff88]':'text-slate-200 hover:bg-white/10')}><span>{o.label}</span>{o.value===value&&<span aria-hidden="true">✓</span>}</button>)}</div>}
+  </div>;
 }
 
 export default function WeatherPreFlight({
@@ -85,6 +116,10 @@ export default function WeatherPreFlight({
 
   const [units,setUnits] = useState({wind:'m/s',temp:'°C',alt:'m'});
   useEffect(()=>{try{const u=JSON.parse(localStorage.getItem('nebula-weather-units')||'null');if(u && ['m/s','km/h','mph','kt'].includes(u.wind)&&['°C','°F'].includes(u.temp)&&['m','ft'].includes(u.alt))setUnits(u);}catch{}},[]);
+  const [aircraft,setAircraft] = useState<AircraftProfile>(defaultAircraft);
+  useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem('nebula-weather-aircraft-v1')||'null');if(validAircraft(saved))setAircraft(saved);}catch{}},[]);
+  const updateAircraft=(next:AircraftProfile)=>{if(!validAircraft(next))return;setAircraft(next);try{localStorage.setItem('nebula-weather-aircraft-v1',JSON.stringify(next));}catch{}};
+  const [forecastDay,setForecastDay] = useState('');
   const [weather, setWeather] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -224,18 +259,40 @@ export default function WeatherPreFlight({
   const w = (v:unknown) => fmt(n(v)*(({'m/s':1,'km/h':3.6,'mph':2.236936,'kt':1.943844} as Record<string,number>)[units.wind]||1));
   const temperature = (v:unknown) => fmt(units.temp==='°F'?n(v)*1.8+32:n(v));
   const altitude = (v:unknown) => fmt(n(v)*(units.alt==='ft'?1/0.3048:1),0);
-  const hours:any[] = active && Array.isArray(weather?.hourly)?weather.hourly:[];
+  const days:string[] = active && Array.isArray(weather?.daily) ? weather.daily.map((d:any)=>d.date) : [];
+  const selectedDay = days.includes(forecastDay) ? forecastDay : days[0];
+  const hours:any[] = active && Array.isArray(weather?.hourly) ? weather.hourly.filter((h:any)=>h.dateTime?.slice(0,10)===selectedDay) : [];
+  const relativeDensity = n(weather?.density)/1.225*100;
+  const densityDifference = n(weather?.densityAltM)-n(weather?.elevationM);
   const series = [{key:'wind10m',label:'10 m',color:'#00ff88'},{key:'wind80m',label:'80 m',color:'#38bdf8'},{key:'wind120m',label:'120 m',color:'#a78bfa'},{key:'gusts',label:'Ráfagas',color:'#fbbf24'}];
   const ymax=Math.max(10,...hours.flatMap(h=>series.map(a=>n(h[a.key])).filter(Number.isFinite)));
   const comparisonWarning = weather?.weatherComparison?.status !== 'consistent';
-  const favorable=hours.filter(h=>{const day=weather?.daily?.find((d:any)=>d.date===h.dateTime?.slice(0,10));return !weather?.weatherStale && !comparisonWarning && h.dateTime>=(cur?.time||'~') && day?.sunrise && day?.sunset && h.dateTime>=day.sunrise && h.dateTime<day.sunset && [h.wind10m,h.wind80m,h.wind120m,h.gusts,h.precipProb].every(v=>Number.isFinite(n(v))) && Math.max(h.wind10m,h.wind80m,h.wind120m,h.gusts)<5 && h.precipProb<=10;});
-  const checks = {wind:windSpeed<5 && gusts<5, visibility:n(cur?.visibility)>=5000, precip:precip===0, battery:temp>=10 && temp<=38, fog:dewSpread>2.5, densityAlt:densityAltFt<8000, solar:kpIndex<5 && !weather?.kpStale};
+  const favorable=hours.filter(h=>{const day=weather?.daily?.find((d:any)=>d.date===h.dateTime?.slice(0,10));return !weather?.weatherStale && !comparisonWarning && h.dateTime>=(cur?.time||'~') && day?.sunrise && day?.sunset && h.dateTime>=day.sunrise && h.dateTime<day.sunset && [h.wind10m,h.wind80m,h.wind120m,h.gusts,h.precipProb].every(v=>Number.isFinite(n(v))) && Math.max(h.wind10m,h.wind80m,h.wind120m)<aircraft.wind && h.gusts<aircraft.gust && h.precipProb<=aircraft.rain;});
+  const checks = {wind:windSpeed<aircraft.wind && gusts<aircraft.gust, visibility:n(cur?.visibility)>=5000, precip:precip===0, battery:temp>=10 && temp<=38, fog:dewSpread>2.5, densityAlt:densityAltFt<8000, solar:kpIndex<5 && !weather?.kpStale};
   const incomplete = Boolean(weather?.weatherStale || weather?.kpStale || comparisonWarning) || ![windSpeed,gusts,precip,temp,dewPoint,n(cur?.visibility),kpIndex,densityAltFt,n(cur?.weather_code)].every(Number.isFinite);
   const isDanger=precip>0.2 || gusts>=11 || windSpeed>=8.5 || [95,96,99,56,57,66,67].includes(cur?.weather_code);
   const hasWarning=!isDanger && (incomplete || Object.values(checks).some(v=>!v));
 
   return (
     <div className="space-y-5 animate-hud-enter">
+      <section className="bg-[#090f1d] border border-white/10 rounded-2xl p-4 space-y-3">
+        <h3 className="font-bold text-[#00ff88]">Perfil meteorológico de aeronave</h3>
+        <CompactPicker label="Perfil de aeronave" value={aircraft.preset} options={Object.entries(aircraftPresets).map(([value,a])=>({value,label:a.label}))} onChange={value=>{const preset=value as AircraftProfile['preset'];const a=aircraftPresets[preset];if(a)updateAircraft({preset,wind:a.wind,gust:a.gust,rain:a.rain});}}/>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{([{key:'wind',label:'Viento máximo (m/s)',min:.5,max:8.5,step:.5},{key:'gust',label:'Ráfagas máximas (m/s)',min:.5,max:11,step:.5},{key:'rain',label:'Probabilidad de lluvia (%)',min:0,max:10,step:1}] as const).map(f=><label key={f.key} className="text-xs text-slate-300">{f.label}: <strong>{aircraft[f.key]}</strong><input className="block w-full accent-[#00ff88]" type="range" min={f.min} max={f.max} step={f.step} value={aircraft[f.key]} onChange={e=>updateAircraft({...aircraft,[f.key]:Number(e.target.value)})}/></label>)}</div>
+        <button type="button" className="text-xs text-cyan-300 underline" onClick={()=>{const a=aircraftPresets[aircraft.preset];updateAircraft({preset:aircraft.preset,wind:a.wind,gust:a.gust,rain:a.rain});}}>Restablecer perfil</button>
+        <p className="text-xs text-slate-400">Preferencias orientativas, no especificaciones certificadas. Los avisos críticos generales no se desactivan. Guardado en este navegador, compartido entre cuentas del dispositivo.</p>
+        <details className="rounded-lg border border-white/10 p-3 text-xs text-slate-300">
+          <summary className="cursor-pointer font-semibold text-cyan-300">¿Cómo funciona esta herramienta?</summary>
+          <div className="mt-3 space-y-2 leading-relaxed">
+            <p>Personaliza los criterios meteorológicos según tu aeronave y experiencia. Cambiar el perfil modifica los umbrales de evaluación, no el pronóstico.</p>
+            <p><strong>Viento máximo:</strong> umbral de viento sostenido. Las horas candidatas consideran el viento a 10, 80 y 120 m sobre el suelo.</p>
+            <p><strong>Ráfagas máximas:</strong> umbral para incrementos temporales de la velocidad del viento.</p>
+            <p><strong>Probabilidad de lluvia:</strong> máximo aceptado para las horas candidatas; 0% no garantiza ausencia de lluvia.</p>
+            <p><strong>General:</strong> referencia inicial. <strong>Tiny Whoop:</strong> aeronaves pequeñas y ligeras. <strong>Cinewhoop:</strong> vuelos de captura audiovisual. <strong>Freestyle FPV:</strong> vuelo acrobático. <strong>Long Range FPV:</strong> planificación de recorridos con especial atención al viento de regreso y la autonomía.</p>
+            <p>Los valores son orientativos y editables, no límites certificados. Las alertas críticas generales siguen activas. Comprueba el entorno, el manual de tu equipo y la normativa aplicable.</p>
+          </div>
+        </details>
+      </section>
       {/* BUSCADOR CON SUGERENCIAS EN AZUL OSCURO + VERDE NEÓN */}
       <div className="bg-[#090f1d]/95 border border-[#00ff88]/20 rounded-2xl p-4 shadow-xl">
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
@@ -383,8 +440,8 @@ export default function WeatherPreFlight({
 
           <div className="bg-[#090f1d] rounded-xl p-4 text-xs text-slate-300 space-y-2">
             <p>{weather.weatherSource || 'Open-Meteo'} · {weather.weatherStale ? 'DATOS ANTERIORES — verificar' : 'Datos del modelo'} · hora local: {cur?.time || '—'} ({weather.timezone || '—'}). Kp {weather.kpSource || 'sin fuente'}: {weather.kpTime || 'no disponible'} {weather.kpStale ? '(registro anterior)' : ''}. Consulta: {weather.retrievedAt ? new Date(weather.retrievedAt).toLocaleString('es-MX',{timeZone:weather.timezone || 'UTC'}) : '—'}.</p>
-            <p className="text-xs text-slate-300">Contraste de modelos (mismo proveedor): {weather.weatherComparison?.status==='consistent'?'Sin discrepancias según umbrales orientativos':weather.weatherComparison?.status==='disagreement'?'Discrepancia: revisar viento y temperatura':weather.weatherComparison?.status==='fallback'?'Modelo GFS de respaldo; contraste no disponible':'Contraste no disponible'}. {Number.isFinite(weather.weatherComparison?.windDelta)?`Diferencia de viento: ${w(weather.weatherComparison.windDelta)} ${units.wind}. `:''}{Number.isFinite(weather.weatherComparison?.tempDelta)?`Diferencia térmica: ${fmt(weather.weatherComparison.tempDelta*(units.temp==='°F'?1.8:1))} ${units.temp}.`:''}</p>
-            <p>Umbrales orientativos generales, no límites de aeronave. Comprueba el entorno real y el manual de tu equipo.</p>
+            <p className="text-xs text-slate-300">Contraste de condiciones actuales (mismo proveedor; no valida el pronóstico horario): {weather.weatherComparison?.status==='consistent'?'Sin discrepancias según umbrales orientativos':weather.weatherComparison?.status==='disagreement'?'Discrepancia: revisar viento y temperatura':weather.weatherComparison?.status==='fallback'?'Modelo GFS de respaldo; contraste no disponible':'Contraste no disponible'}. {Number.isFinite(weather.weatherComparison?.windDelta)?`Diferencia de viento: ${w(weather.weatherComparison.windDelta)} ${units.wind}. `:''}{Number.isFinite(weather.weatherComparison?.tempDelta)?`Diferencia térmica: ${fmt(weather.weatherComparison.tempDelta*(units.temp==='°F'?1.8:1))} ${units.temp}.`:''}</p>
+            <p>Umbrales orientativos del perfil y alertas generales, no límites certificados de aeronave. Comprueba el entorno real y el manual de tu equipo.</p>
             <details><summary className="text-cyan-300 cursor-pointer">Ayuda: presión, densidad y altitud</summary><p>AMSL es altitud sobre el nivel medio del mar; AGL es altura sobre el terreno. La presión de superficie corresponde a la elevación del modelo. La densidad se estima con presión, temperatura y humedad; la altitud de densidad es su equivalente en atmósfera estándar, no altura de vuelo. Aire menos denso puede reducir el margen de empuje.</p><p>Densidad: {fmt(weather.density,3)} kg/m³ · Altitud de presión: {fmt(weather.pressureAltM,0)} m.</p></details>
             <details><summary className="text-cyan-300 cursor-pointer">Ayuda: viento, visibilidad y lluvia</summary><p>La dirección indica de dónde sopla el viento. Las ráfagas son máximos breves; los niveles AGL son estimaciones del modelo y no representan turbulencia local. La probabilidad de lluvia no es intensidad ni porcentaje de tiempo. La visibilidad modelada no garantiza contacto visual con el dron.</p></details>
             <details><summary className="text-cyan-300 cursor-pointer">Ayuda: punto de rocío, baterías y Kp</summary><p>Resta el punto de rocío a la temperatura del aire: una diferencia pequeña indica proximidad a saturación, no certeza de condensación. La temperatura ambiente no equivale a temperatura de batería. Kp mide actividad geomagnética planetaria, no precisión GNSS local.</p></details>
@@ -415,13 +472,13 @@ export default function WeatherPreFlight({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Velocidad del viento</span>
-                  <span className={`font-mono font-bold ${getWindColor(windSpeed)}`}>
+                  <span className={`font-mono font-bold ${getWindColor(windSpeed,aircraft.wind)}`}>
                     {w(windSpeed)} {units.wind} {getWindCardinal(n(cur?.wind_direction_10m))} ({cur?.wind_direction_10m}°)
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Ráfagas de viento</span>
-                  <span className={`font-mono font-bold ${getWindColor(gusts)}`}>{w(gusts)} {units.wind}</span>
+                  <span className={`font-mono font-bold ${getWindColor(gusts,aircraft.gust,11)}`}>{w(gusts)} {units.wind}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
                   <span className="text-slate-400">Visibilidad</span>
@@ -471,6 +528,10 @@ export default function WeatherPreFlight({
                       {altitude(weather.densityAltM)} {units.alt}
                     </span>
                   </div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">Densidad relativa ISA (nivel del mar)</span><span>{fmt(relativeDensity)}%</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">Altitud de densidad menos terreno</span><span>{altitude(densityDifference)} {units.alt}</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">Exceso de ráfaga sobre viento</span><span>{w(gusts-windSpeed)} {units.wind}</span></div>
+                  <p className="text-slate-400">La densidad relativa no equivale a una pérdida proporcional de empuje o autonomía.</p>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Actividad geomagnética Kp</span>
                     <span className={`font-mono font-bold ${!Number.isFinite(kpIndex) || weather.kpStale ? 'text-amber-400' : kpIndex >= 5 ? 'text-rose-400' : 'text-[#00ff88]'}`}>
@@ -509,13 +570,13 @@ export default function WeatherPreFlight({
 
           <div className="bg-[#090f1d] border border-white/10 rounded-2xl p-4 space-y-4">
             <div className="flex flex-wrap gap-3 items-center text-xs"><strong>Unidades</strong>{(['wind','temp','alt'] as const).map(k=><select key={k} aria-label={k} className="bg-[#050811] text-white border border-white/20 rounded p-2" value={units[k]} onChange={e=>{const u={...units,[k]:e.target.value};setUnits(u);try{localStorage.setItem('nebula-weather-units',JSON.stringify(u));}catch{}}}>{(k==='wind'?['m/s','km/h','mph','kt']:k==='temp'?['°C','°F']:['m','ft']).map(v=><option key={v}>{v}</option>)}</select>)}</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%, 280px),1fr))",gap:16,alignItems:"center",minWidth:0}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:12,minWidth:0}}><svg viewBox="0 0 120 120" width="120" height="120" style={{display:"block",width:"clamp(120px, 12vw, 160px)",height:"auto",maxWidth:"100%",flexShrink:0}} role="img" aria-label="Dirección de procedencia del viento"><circle cx="60" cy="60" r="40" fill="none" stroke="#64748b"/><g fill="#cbd5e1" fontSize="10" textAnchor="middle"><text x="60" y="12">N</text><text x="110" y="64">E</text><text x="60" y="116">S</text><text x="10" y="64">O</text></g>{Number.isFinite(n(cur?.wind_direction_10m))&&<g transform={`rotate(${cur.wind_direction_10m} 60 60)`}><path d="M60 22 L70 65 L60 57 L50 65 Z" fill="#00ff88"/></g>}</svg><div style={{minWidth:0,fontSize:13}}><strong>Viento desde {getWindCardinal(n(cur?.wind_direction_10m))}{Number.isFinite(n(cur?.wind_direction_10m)) ? ` (${Math.round(n(cur?.wind_direction_10m))}°)` : ""}</strong><p>{w(windSpeed)} {units.wind} · Ráfagas {w(gusts)} {units.wind}</p></div></div>
-            <div style={{minWidth:0,width:"100%",maxWidth:600,margin:"0 auto"}}><h3 className="font-bold">Evolución del viento · {units.wind}</h3><svg viewBox="0 0 340 160" width="340" height="160" style={{display:"block",width:"100%",height:"auto",maxHeight:220}} role="img" aria-label="Pronóstico de viento por altura">{[0,.5,1].map(f=><g key={f}><line x1="35" x2="330" y1={130-f*110} y2={130-f*110} stroke="#334155"/><text x="2" y={134-f*110} fontSize="9" fill="#cbd5e1">{w(ymax*f)}</text></g>)}{series.map(a=><g key={a.key}>{hours.map((h,i)=>i>0&&Number.isFinite(n(h[a.key]))&&Number.isFinite(n(hours[i-1][a.key]))?<line key={i} x1={35+(i-1)*295/Math.max(1,hours.length-1)} x2={35+i*295/Math.max(1,hours.length-1)} y1={130-n(hours[i-1][a.key])/ymax*110} y2={130-n(h[a.key])/ymax*110} stroke={a.color} strokeWidth="2"/>:null)}</g>)}{hours.map((h,i)=>i%3===0?<text key={i} x={35+i*295/Math.max(1,hours.length-1)} y="150" fill="#cbd5e1" fontSize="9">{h.time}</text>:null)}</svg><div className="flex flex-wrap gap-3 text-xs">{series.map(a=><span key={a.key} style={{color:a.color}}>{a.label}</span>)}</div></div></div>
-            <h3 className="font-bold">Horas meteorológicas candidatas</h3><p className="text-xs text-slate-300">{favorable.length?favorable.map(h=>h.time).join(' · '):'Sin horas que cumplan los criterios o datos insuficientes.'} Horas locales de inicio, no autorización de vuelo. Criterios: luz solar, viento y ráfagas inferiores a 5 m/s, lluvia ≤10%. Verifica el resto de riesgos y el entorno.</p>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%, 280px),1fr))",gap:16,alignItems:"center",minWidth:0}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:12,minWidth:0}}><svg viewBox="0 0 120 120" width="120" height="120" style={{display:"block",width:"clamp(120px, 12vw, 160px)",height:"auto",maxWidth:"100%",flexShrink:0}} role="img" aria-label="Dirección de procedencia del viento"><circle cx="60" cy="60" r="40" fill="none" stroke="#64748b"/><g fill="#cbd5e1" fontSize="10" textAnchor="middle"><text x="60" y="12">N</text><text x="110" y="64">E</text><text x="60" y="116">S</text><text x="10" y="64">O</text></g>{Number.isFinite(n(cur?.wind_direction_10m))&&<g transform={`rotate(${cur.wind_direction_10m} 60 60)`}><path d="M60 22 L70 65 L60 57 L50 65 Z" fill="#00ff88"/></g>}</svg><div style={{minWidth:0,fontSize:13}}><p className="text-xs text-slate-400">Condiciones actuales · procedencia</p><strong>Viento desde {getWindCardinal(n(cur?.wind_direction_10m))}{Number.isFinite(n(cur?.wind_direction_10m)) ? ` (${Math.round(n(cur?.wind_direction_10m))}°)` : ""}</strong><p>{w(windSpeed)} {units.wind} · Ráfagas {w(gusts)} {units.wind}</p></div></div>
+            <div style={{minWidth:0,width:"100%",maxWidth:600,margin:"0 auto"}}><div className="mb-2"><CompactPicker label="Fecha del pronóstico" value={selectedDay||''} options={days.map(d=>({value:d,label:new Intl.DateTimeFormat('es-MX',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'))}))} onChange={setForecastDay}/></div><h3 className="font-bold">Evolución del viento · {units.wind}</h3><svg viewBox="0 0 340 160" width="340" height="160" style={{display:"block",width:"100%",height:"auto",maxHeight:220}} role="img" aria-label="Pronóstico de viento por altura">{[0,.5,1].map(f=><g key={f}><line x1="35" x2="330" y1={130-f*110} y2={130-f*110} stroke="#334155"/><text x="2" y={134-f*110} fontSize="9" fill="#cbd5e1">{w(ymax*f)}</text></g>)}{series.map(a=><g key={a.key}>{hours.map((h,i)=>i>0&&Number.isFinite(n(h[a.key]))&&Number.isFinite(n(hours[i-1][a.key]))?<line key={i} x1={35+(i-1)*295/Math.max(1,hours.length-1)} x2={35+i*295/Math.max(1,hours.length-1)} y1={130-n(hours[i-1][a.key])/ymax*110} y2={130-n(h[a.key])/ymax*110} stroke={a.color} strokeWidth="2"/>:null)}</g>)}{hours.map((h,i)=>i%3===0?<text key={i} x={35+i*295/Math.max(1,hours.length-1)} y="150" fill="#cbd5e1" fontSize="9">{h.time}</text>:null)}</svg><div className="flex flex-wrap gap-3 text-xs">{series.map(a=><span key={a.key} style={{color:a.color}}>{a.label}</span>)}</div></div></div>
+            <h3 className="font-bold">Horas meteorológicas candidatas</h3><p className="text-xs text-slate-300">{favorable.length?favorable.map(h=>h.time).join(' · '):'Sin horas que cumplan los criterios o datos insuficientes.'} Horas locales de inicio, no autorización de vuelo. Criterios: luz solar, viento a 10/80/120 m inferior a {w(aircraft.wind)} {units.wind}, ráfagas inferiores a {w(aircraft.gust)} {units.wind}, lluvia ≤{aircraft.rain}%. Verifica el resto de riesgos y el entorno.</p>
           </div>
           {/* WIND AT ALTITUDE FORECAST */}
-          <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-5 overflow-x-auto">
-            <div className="flex items-center justify-between mb-3">
+          <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-3 sm:p-5 overflow-x-auto">
+            <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
               <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#00ff88] text-[#050811]">
                 Viento por altura (AGL)
               </span>
@@ -534,13 +595,13 @@ export default function WeatherPreFlight({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 font-mono">
-                {weather.hourly?.map((h: any) => (
-                  <tr key={h.time} className="hover:bg-[#00ff88]/[0.04]">
+                {hours.map((h: any) => (
+                  <tr key={h.dateTime} className="hover:bg-[#00ff88]/[0.04]">
                     <td className="py-2 px-2 text-slate-200 font-semibold sticky left-0 bg-[#090f1d] z-10">{h.time}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind10m)}`}>{w(h.wind10m)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind80m)}`}>{w(h.wind80m)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.wind120m)}`}>{w(h.wind120m)}</td>
-                    <td className={`py-2 px-2 font-bold ${getWindColor(h.gusts)}`}>{w(h.gusts)}</td>
+                    <td className={`py-2 px-1 sm:px-2 font-bold ${getWindColor(h.wind10m,aircraft.wind)}`}>{w(h.wind10m)}</td>
+                    <td className={`py-2 px-1 sm:px-2 font-bold ${getWindColor(h.wind80m,aircraft.wind)}`}>{w(h.wind80m)}</td>
+                    <td className={`py-2 px-1 sm:px-2 font-bold ${getWindColor(h.wind120m,aircraft.wind)}`}>{w(h.wind120m)}</td>
+                    <td className={`py-2 px-1 sm:px-2 font-bold ${getWindColor(h.gusts,aircraft.gust,11)}`}>{w(h.gusts)}</td>
                     <td className="py-2 px-2 text-slate-300">{fmt(h.precipProb,0)}%</td>
                   </tr>
                 ))}
@@ -549,7 +610,7 @@ export default function WeatherPreFlight({
           </div>
 
           {/* PRONÓSTICO DE 5 DÍAS */}
-          <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-5 overflow-x-auto">
+          <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-3 sm:p-5 overflow-x-auto">
             <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#00ff88] text-[#050811]">
               Pronóstico de 5 Días
             </span>
@@ -579,10 +640,10 @@ export default function WeatherPreFlight({
                       <td className="py-2.5 px-2 font-mono text-slate-200">
                         {temperature(d.tempMin)}° / {temperature(d.tempMax)}{units.temp}
                       </td>
-                      <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.windMax)}`}>
+                      <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.windMax,aircraft.wind)}`}>
                         {w(d.windMax)} {units.wind}
                       </td>
-                      <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.gustsMax)}`}>
+                      <td className={`py-2.5 px-2 font-mono font-bold ${getWindColor(d.gustsMax,aircraft.gust,11)}`}>
                         {w(d.gustsMax)} {units.wind}
                       </td>
                       <td className="py-2.5 px-2 font-mono text-slate-300">{fmt(d.precipProb,0)}%</td>

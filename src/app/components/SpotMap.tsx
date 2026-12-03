@@ -3,15 +3,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   MapContainer,
+  Circle,
   TileLayer,
   Marker,
   Popup,
   Polyline,
   Polygon,
+  ScaleControl,
   useMapEvents,
   useMap,
 } from 'react-leaflet';
 import L from 'leaflet';
+import MissionPlanner, {type MissionPoint} from './MissionPlanner';
+import SolarPlanner, {SmartHelp} from './SolarPlanner';
+import {solarPosition,destination} from './solarMath';
 import 'leaflet/dist/leaflet.css';
 import {
   MapPin,
@@ -46,7 +51,7 @@ export type SpotItem = {
   updated_at?: string;
 };
 
-type ToolMode = 'pin' | 'distance' | 'area';
+type ToolMode = 'explore' | 'pin' | 'distance' | 'area';
 type MapStyle = 'street' | 'topo' | 'hybrid';
 
 const droneSpotIcon = new L.DivIcon({
@@ -87,7 +92,7 @@ function haversineMeters(a: [number, number], b: [number, number]): number {
   const h =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  return 2 * R * Math.atan2(Math.sqrt(Math.min(1, h)), Math.sqrt(Math.max(0, 1 - h)));
 }
 
 function polygonAreaSqMeters(pts: [number, number][]): number {
@@ -98,16 +103,64 @@ function polygonAreaSqMeters(pts: [number, number][]): number {
   for (let i = 0; i < pts.length; i++) {
     const [lat1, lon1] = pts[i];
     const [lat2, lon2] = pts[(i + 1) % pts.length];
-    total += toRad(lon2 - lon1) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+    total += toRad(((lon2 - lon1 + 540) % 360) - 180) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
   }
   return Math.abs((total * R * R) / 2);
 }
 
-function RecenterMap({ center }: { center: [number, number] }) {
+type GeoPoint = [number, number];
+function bearing(a: GeoPoint, b: GeoPoint) {
+  const r = Math.PI / 180, p = a[0]*r, q = b[0]*r, d = (b[1]-a[1])*r;
+  return (Math.atan2(Math.sin(d)*Math.cos(q), Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(d))/r+360)%360;
+}
+function sampleRoute(points: GeoPoint[]) {
+  const lengths = points.slice(1).map((p,i)=>haversineMeters(points[i],p));
+  const total = lengths.reduce((a,b)=>a+b,0);
+  const step = Math.max(90, total / 49);
+  const samples: {point:GeoPoint; distance:number; vertex?:number}[] = [];
+  if (!points.length) return samples;
+  samples.push({point:points[0],distance:0,vertex:0});
+  let offset=0;
+  lengths.forEach((length,i)=>{
+    const a=points[i], b=points[i+1], n=Math.max(1,Math.ceil(length/step));
+    const r=Math.PI/180, p=a[0]*r, l=a[1]*r, az=bearing(a,b)*r;
+    for(let j=1;j<=n;j++) {
+      const d=length*j/n/6371000;
+      const lat=Math.asin(Math.max(-1,Math.min(1,Math.sin(p)*Math.cos(d)+Math.cos(p)*Math.sin(d)*Math.cos(az))));
+      const lon=l+Math.atan2(Math.sin(az)*Math.sin(d)*Math.cos(p),Math.cos(d)-Math.sin(p)*Math.sin(lat));
+      samples.push({point:j===n?b:[lat/r,((lon/r+540)%360)-180],distance:offset+length*j/n,vertex:j===n?i+1:undefined});
+    }
+    offset+=length;
+  });
+  return samples;
+}
+
+const VIEW_KEY = 'nebula.map.view.v1';
+function validCoords(lat: number, lng: number) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180;
+}
+function RecenterMap({ center, target, reset }: { center: [number, number]; target: [number, number] | null; reset: number }) {
   const map = useMap();
+  const previous = React.useRef<[number, number] | null>(null);
   useEffect(() => {
-    map.setView(center, map.getZoom());
+    if (!previous.current) {
+      previous.current = center;
+      if (center[0] !== 20 || center[1] !== 0) { map.setView(center, 13); return; }
+      try {
+        const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
+        if (v && validCoords(v.lat, v.lng) && Number.isFinite(v.zoom)) map.setView([v.lat, v.lng], Math.max(2, Math.min(18, v.zoom)));
+      } catch { /* Storage unavailable */ }
+    } else if (previous.current !== center) {
+      previous.current = center;
+      map.setView(center, 13);
+    }
   }, [center, map]);
+  useEffect(() => { if (target) map.setView(target, 13); }, [target, map]);
+  useEffect(() => { if (reset) map.setView([20, 0], 2); }, [reset, map]);
+  useMapEvents({ moveend() {
+    const c = map.getCenter().wrap();
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({lat:c.lat, lng:c.lng, zoom:map.getZoom()})); } catch { /* Storage unavailable */ }
+  }});
   return null;
 }
 
@@ -115,18 +168,21 @@ function MapInteractionHandler({
   toolMode,
   onSelectCoords,
   onAddMeasurePoint,
+  onSolarPoint,
 }: {
   toolMode: ToolMode;
   onSelectCoords: (lat: number, lng: number) => void;
+  onSolarPoint?: (pt:[number,number])=>void;
   onAddMeasurePoint: (pt: [number, number]) => void;
 }) {
   useMapEvents({
     click(e) {
       const lat = Number(e.latlng.lat.toFixed(6));
       const lng = Number(e.latlng.lng.toFixed(6));
+      if(onSolarPoint){if(validCoords(lat,lng))onSolarPoint([lat,lng]);return;}
       if (toolMode === 'pin') {
         onSelectCoords(lat, lng);
-      } else {
+      } else if (toolMode !== 'explore') {
         onAddMeasurePoint([lat, lng]);
       }
     },
@@ -137,22 +193,86 @@ function MapInteractionHandler({
 export default function SpotMap({
   spots,
   selectedCoords,
+  pinReset,
   onSelectCoords,
   onSelectSpot,
   center,
 }: {
   spots: SpotItem[];
   selectedCoords: { lat: number; lng: number } | null;
+  pinReset: number;
   onSelectCoords: (lat: number, lng: number) => void;
   onSelectSpot: (spot: SpotItem) => void;
   center: [number, number];
 }) {
-  const [toolMode, setToolMode] = useState<ToolMode>('pin');
-  const [mapStyle, setMapStyle] = useState<MapStyle>('hybrid');
+  const [missionOpen,setMissionOpen]=useState(false);
+  const [missionPoints,setMissionPoints]=useState<MissionPoint[]>([]);
+  const [missionRadius,setMissionRadius]=useState(100);
+  const [missionLoaded,setMissionLoaded]=useState(false);
+  useEffect(()=>{try{const raw=localStorage.getItem('nebula-mission-v1');if(raw){const m=JSON.parse(raw);if(Array.isArray(m.points)&&m.points.length<=50&&m.points.every((p:MissionPoint)=>Array.isArray(p.pt)&&p.pt.length===2&&p.pt.every(Number.isFinite)&&Math.abs(p.pt[0])<=90&&Math.abs(p.pt[1])<=180&&typeof p.kind==='string'&&typeof p.note==='string'))setMissionPoints(m.points);if(Number.isFinite(m.radius)&&m.radius>=0&&m.radius<=5000)setMissionRadius(m.radius);}}catch{}finally{setMissionLoaded(true);}},[]);
+  useEffect(()=>{if(missionLoaded)try{localStorage.setItem('nebula-mission-v1',JSON.stringify({points:missionPoints,radius:missionRadius}));}catch{}},[missionLoaded,missionPoints,missionRadius]);
+
+  const [solarOpen,setSolarOpen]=useState(false);
+  const [solarPoint,setSolarPoint]=useState<[number,number]|null>(null);
+  const [solarDate,setSolarDate]=useState(()=>new Date().toISOString().slice(0,10));
+  const [solarOffset,setSolarOffset]=useState(()=>String(-new Date().getTimezoneOffset()/60));
+  const [solarMinute,setSolarMinute]=useState(480);
+  const solarTime=Date.parse(solarDate+'T00:00:00Z')-Number(solarOffset)*3600000+solarMinute*60000;
+  const sun=solarOpen&&solarPoint&&solarOffset!==''&&Math.abs(Number(solarOffset))<=14&&Number.isFinite(solarTime)?solarPosition(solarTime,...solarPoint):null;
+  const [toolMode, setToolMode] = useState<ToolMode>('explore');
+  useEffect(() => { if (pinReset) setToolMode('explore'); }, [pinReset]);
+  const [mapStyle, setMapStyle] = useState<MapStyle>('street');
   const [showSpotsLayer, setShowSpotsLayer] = useState(true);
   const [measurePts, setMeasurePts] = useState<[number, number][]>([]);
-  const [elevations, setElevations] = useState<number[]>([]);
+  const [elevResult, setElevResult] = useState<{key:string; values:number[]}>({key:"",values:[]});
+  const routeKey=JSON.stringify(measurePts);
+  const elevations=elevResult.key===routeKey?elevResult.values:[];
+  const setElevations=(values:number[])=>setElevResult({key:routeKey,values});
   const [loadingElev, setLoadingElev] = useState(false);
+  const [elevError, setElevError] = useState('');
+  const [retryElev, setRetryElev] = useState(0);
+  const samples = React.useMemo(()=>sampleRoute(measurePts),[measurePts]);
+  const vertexElev = samples.reduce<Record<number,number>>((acc,p,i)=>{if(p.vertex!==undefined && Number.isFinite(elevations[i])) acc[p.vertex]=elevations[i]; return acc;},{});
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<{name:string; country?:string; admin1?:string; latitude:number; longitude:number}[]>([]);
+  const [searchMessage, setSearchMessage] = useState('');
+  const [target, setTarget] = useState<[number, number] | null>(null);
+  const [reset, setReset] = useState(0);
+  const searchAbort = React.useRef<AbortController | null>(null);
+  useEffect(() => () => searchAbort.current?.abort(), []);
+  function markCoordinates() {
+    const pair = query.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+    if (!pair || !validCoords(Number(pair[1]), Number(pair[2]))) {
+      setSearchMessage('Introduce latitud, longitud válidas (ej. 19.2725, -99.4614).'); return;
+    }
+    searchAbort.current?.abort(); setResults([]); setSearchMessage('');
+    const lat = Number(pair[1]), lng = Number(pair[2]);
+    setTarget([lat, lng]); onSelectCoords(lat, lng); setToolMode('pin');
+  }
+  async function searchMap(e: React.FormEvent) {
+    e.preventDefault();
+    searchAbort.current?.abort();
+    setResults([]);
+    const q = query.trim();
+    const pair = q.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+    if (pair) {
+      const lat = Number(pair[1]), lng = Number(pair[2]);
+      if (!validCoords(lat, lng)) { setSearchMessage('Coordenadas fuera del rango del mapa.'); return; }
+      setTarget([lat,lng]); setSearchMessage(''); return;
+    }
+    if (q.length < 3) { setSearchMessage('Escribe al menos tres caracteres.'); return; }
+    const controller = new AbortController(); searchAbort.current = controller;
+    setSearchMessage('Buscando…');
+    try {
+      const response = await fetch(`/api/weather?action=search&q=${encodeURIComponent(q)}`, {signal:controller.signal});
+      if (!response.ok) throw new Error('search');
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      const items = Array.isArray(data.results) ? data.results.filter((r: {latitude:number;longitude:number;name:string}) => typeof r.name === 'string' && validCoords(r.latitude,r.longitude)).slice(0,8) : [];
+      setResults(items); setSearchMessage(items.length ? '' : 'No se encontraron ubicaciones.');
+    } catch { if (!controller.signal.aborted) setSearchMessage('No se pudo realizar la búsqueda. Intenta nuevamente.'); }
+  }
 
   const validSpots = spots.filter((s) => s.latitud != null && s.longitud != null);
 
@@ -165,32 +285,24 @@ export default function SpotMap({
   const areaSqM = polygonAreaSqMeters(measurePts);
 
   useEffect(() => {
-    if (toolMode !== 'distance' || measurePts.length === 0) {
-      setElevations([]);
-      return;
-    }
+    setElevations([]); setElevError(''); setLoadingElev(false);
+    if (toolMode !== 'distance' || !samples.length) return;
     const controller = new AbortController();
-    const fetchElev = async () => {
-      setLoadingElev(true);
+    setLoadingElev(true);
+    const timer = setTimeout(async () => {
       try {
-        const lats = measurePts.map((p) => p[0]).join(',');
-        const lngs = measurePts.map((p) => p[1]).join(',');
-        const res = await fetch(
-          `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`,
-          { signal: controller.signal }
-        );
+        const lats = samples.map(p=>p.point[0].toFixed(6)).join(',');
+        const lngs = samples.map(p=>p.point[1].toFixed(6)).join(',');
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`,{signal:controller.signal});
+        if (!res.ok) throw new Error('elevation');
         const data = await res.json();
-        if (Array.isArray(data.elevation)) {
-          setElevations(data.elevation);
-        }
-      } catch {
-        // Ignorar abort
-      }
-      setLoadingElev(false);
-    };
-    fetchElev();
-    return () => controller.abort();
-  }, [measurePts, toolMode]);
+        if (!Array.isArray(data.elevation) || data.elevation.length !== samples.length || !data.elevation.every((v:unknown)=>typeof v==='number' && Number.isFinite(v))) throw new Error('elevation');
+        if (!controller.signal.aborted) setElevations(data.elevation);
+      } catch { if (!controller.signal.aborted) setElevError('No se pudo obtener el perfil de elevación.'); }
+      finally { if (!controller.signal.aborted) setLoadingElev(false); }
+    },650);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  }, [samples, toolMode, retryElev]);
 
   const removePointAt = (idxToRemove: number) => {
     setMeasurePts((prev) => prev.filter((_, idx) => idx !== idxToRemove));
@@ -199,12 +311,26 @@ export default function SpotMap({
   const minElev = elevations.length ? Math.min(...elevations) : 0;
   const maxElev = elevations.length ? Math.max(...elevations) : 0;
   const elevDiff = maxElev - minElev;
+  let ascent=0, descent=0, maxSlope=0;
+  elevations.forEach((e,i)=>{if(i===0)return; const delta=e-elevations[i-1]; ascent+=Math.max(0,delta); descent+=Math.max(0,-delta); const d=samples[i]?.distance-samples[i-1]?.distance; if(d>=10) maxSlope=Math.max(maxSlope,Math.abs(delta/d*100));});
+  const perimeter=totalDistance+(measurePts.length>=3?haversineMeters(measurePts[measurePts.length-1],measurePts[0]):0);
 
   return (
     <div className="space-y-3">
-      <div className="relative h-[470px] w-full overflow-hidden rounded-2xl border border-sky-400/20 shadow-2xl">
+      <form onSubmit={searchMap} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap">
+        <input aria-label="Buscar ubicación" value={query} onChange={e => {searchAbort.current?.abort(); setQuery(e.target.value); setResults([]); setSearchMessage('');}} placeholder="Ciudad, país o latitud, longitud" className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white" />
+        <button type="submit" className="rounded-xl bg-[#00FF88] px-3 py-2 text-xs font-bold text-black">Buscar</button>
+        <button type="button" onClick={() => {setTarget(null); setReset(n => n+1);}} className="rounded-xl border border-white/15 px-3 py-2 text-xs text-white">Vista mundial</button>
+        <button type="button" onClick={markCoordinates} className="rounded-xl border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-300">Marcar coordenadas</button>
+      </form>
+      {searchMessage && <p role="status" className="text-xs text-slate-300">{searchMessage}</p>}
+      {results.length > 0 && <div className="grid gap-1 rounded-xl border border-white/15 p-2">{results.map((r,i) => <button key={i} type="button" onClick={() => {setTarget([r.latitude,r.longitude]);setResults([]);setQuery(r.name);}} className="rounded-lg p-2 text-left text-xs text-white hover:bg-white/10">{[r.name,r.admin1,r.country].filter(Boolean).join(' · ')}</button>)}</div>}
+      <button type="button" aria-pressed={missionOpen} onClick={()=>{setSolarOpen(false);setMissionOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-cyan-400/40 px-3 py-2 text-xs font-bold text-cyan-300">{missionOpen?'Cerrar misión':'Planificar misión'}</button>
+      <button type="button" aria-pressed={solarOpen} onClick={()=>{setMissionOpen(false);setSolarOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300">☀ {solarOpen?'Cerrar planificador solar':'Planificador solar'}</button>
+      <div className="relative flex flex-col gap-2 lg:block lg:h-[470px] w-full">
         {/* BARRA DE HERRAMIENTAS (MARCAR SPOT / DISTANCIA / ÁREA) */}
-        <div className="absolute left-3 top-14 sm:left-12 sm:top-3 z-[1000] flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
+        <div className="relative lg:absolute lg:left-14 lg:top-3 lg:z-[1000] flex max-w-full lg:max-w-[calc(100%-24rem)] items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
+          <button type="button" onClick={() => setToolMode('explore')} className={`shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-bold ${toolMode === 'explore' ? 'bg-[#00FF88] text-black' : 'text-slate-300'}`}>Explorar</button>
           <button
             type="button"
             onClick={() => setToolMode('pin')}
@@ -252,7 +378,7 @@ export default function SpotMap({
         </div>
 
         {/* SELECTOR DE CAPAS SUPERIOR DERECHA */}
-        <div className="absolute right-2 top-2 sm:right-3 sm:top-3 z-[1000] flex max-w-[calc(100%-3.5rem)] sm:max-w-none items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
+        <div className="relative lg:absolute lg:right-3 lg:top-3 lg:z-[1000] flex max-w-full sm:max-w-none items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setShowSpotsLayer(!showSpotsLayer)}
@@ -288,6 +414,7 @@ export default function SpotMap({
           ))}
         </div>
 
+        <div className="relative h-[400px] sm:h-full w-full overflow-hidden rounded-2xl border border-sky-400/20 shadow-2xl">
         {/* TELEMETRÍA FLOTANTE DE MEDICIÓN */}
         {(toolMode === 'distance' || toolMode === 'area') && (
           <div className="absolute bottom-10 sm:bottom-4 left-3 sm:left-4 z-[1000] flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl border border-[#00FF88]/40 bg-[#050914]/95 px-3.5 py-2 text-xs text-white shadow-xl">
@@ -310,10 +437,10 @@ export default function SpotMap({
                       ? `${(areaSqM / 10000).toFixed(2)} ha`
                       : `${Math.round(areaSqM).toLocaleString()} m²`}
                   </strong>{' '}
-                  ({measurePts.length} vértices)
+                  ({measurePts.length} vértices) · Perímetro: {Math.round(perimeter)} m
                 </span>
               )}
-              <p className="text-[10px] text-slate-400">Toca el mapa para agregar puntos</p>
+              <p className="text-[10px] text-slate-400">{measurePts.length >= 50 ? "Límite: 50 puntos" : "Toca el mapa para agregar puntos"}</p>
             </div>
             {measurePts.length > 0 && (
               <button
@@ -331,10 +458,10 @@ export default function SpotMap({
           </div>
         )}
 
-        <MapContainer center={center} zoom={13} className="h-full w-full">
+        <MapContainer center={center} zoom={2} minZoom={2} className="h-full w-full">
           {mapStyle === 'street' && (
             <TileLayer
-              attribution='© OpenStreetMap'
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
           )}
@@ -363,13 +490,20 @@ export default function SpotMap({
             </>
           )}
 
-          <RecenterMap center={center} />
+          <ScaleControl position="bottomright" imperial={false} />
+          <RecenterMap center={center} target={target} reset={reset} />
           <MapInteractionHandler
+            onSolarPoint={toolMode==='explore'?(missionOpen?(pt)=>setMissionPoints(prev=>prev.length>=50?prev:[...prev,{pt,kind:prev.length?'Ruta':'Despegue',note:''}]):solarOpen?setSolarPoint:undefined):undefined}
             toolMode={toolMode}
             onSelectCoords={onSelectCoords}
-            onAddMeasurePoint={(pt) => setMeasurePts((prev) => [...prev, pt])}
+            onAddMeasurePoint={(pt) => setMeasurePts((prev) => prev.length >= 50 ? prev : [...prev, pt])}
           />
 
+          {missionOpen&&missionPoints.map((p,i)=><Marker key={i} position={p.pt} icon={draftPinIcon}><Popup>P{i+1} · {p.kind} · {p.note}</Popup></Marker>)}
+          {missionOpen&&missionPoints.length>1&&<Polyline positions={missionPoints.map(p=>p.pt)} pathOptions={{color:"#22d3ee",dashArray:"6 4"}}/>}
+          {missionOpen&&missionPoints.length>0&&missionRadius>0&&<Circle center={missionPoints[0].pt} radius={missionRadius} pathOptions={{color:"#22d3ee",fillOpacity:0.08}}/>}
+          {solarOpen&&solarPoint&&<Marker position={solarPoint} icon={draftPinIcon}><Popup>Punto de análisis solar</Popup></Marker>}
+          {sun&&solarPoint&&<Polyline positions={[solarPoint,destination(...solarPoint,sun.azimuth,500)]} pathOptions={{color:'#fbbf24',weight:4,dashArray:'8 5'}}/>}
           {selectedCoords && (
             <Marker position={[selectedCoords.lat, selectedCoords.lng]} icon={draftPinIcon}>
               <Popup className="nebula-popup">
@@ -477,8 +611,11 @@ export default function SpotMap({
               </Marker>
             ))}
         </MapContainer>
+        </div>
       </div>
 
+      {missionOpen&&<MissionPlanner points={missionPoints} setPoints={setMissionPoints} radius={missionRadius} setRadius={setMissionRadius}/>}
+      {solarOpen&&<SolarPlanner point={solarPoint} minute={solarMinute} setMinute={setSolarMinute} date={solarDate} setDate={setSolarDate} offset={solarOffset} setOffset={setSolarOffset}/>}
       {/* PERFIL DE ELEVACIÓN TOPOGRÁFICA INTERACTIVO CON LISTA DE PUNTOS Y BORRADO INDIVIDUAL */}
       {toolMode === 'distance' && measurePts.length >= 1 && (
         <div className="space-y-4 rounded-2xl border border-sky-400/20 bg-[#091124] p-4">
@@ -496,7 +633,7 @@ export default function SpotMap({
                   Máx: <strong>{Math.round(maxElev)} m</strong>
                 </span>
                 <span className="text-amber-300">
-                  Desnivel: <strong>{Math.round(elevDiff)} m</strong>
+                  Rango vertical: <strong>{Math.round(elevDiff)} m</strong>
                 </span>
                 <button
                   type="button"
@@ -512,10 +649,13 @@ export default function SpotMap({
             )}
           </div>
 
-          {loadingElev ? (
+          <p className="text-xs text-slate-400">Modelo de elevación Open-Meteo · {samples.length} muestras · separación máxima {Math.round(Math.max(0,...samples.slice(1).map((p,i)=>p.distance-samples[i].distance)))} m · estimación, no incluye necesariamente obstáculos. Distancias sobre esfera.</p>
+          {elevations.length>=2 && <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Ascenso: +{Math.round(ascent)} m</span><span>Descenso: −{Math.round(descent)} m</span><span>Pendiente máx. (tramos ≥10 m): {maxSlope.toFixed(1)}%</span><span>Cambio neto: {Math.round(elevations[elevations.length-1]-elevations[0])} m</span></div>}
+          <SmartHelp label="Interpretar el perfil topográfico">AMSL es la altitud sobre el nivel medio del mar. Ascenso y descenso suman cambios entre muestras; pendiente es cambio vertical dividido entre distancia horizontal. El modelo puede omitir obstáculos y detalles entre muestras.</SmartHelp>
+          {elevError ? <p role="alert" className="text-xs text-amber-300">{elevError} <button type="button" onClick={()=>setRetryElev(n=>n+1)} className="underline">Reintentar</button></p> : loadingElev ? (
             <p className="text-xs text-slate-400">Calculando altitud de los puntos...</p>
           ) : elevations.length >= 2 ? (
-            <svg viewBox="0 0 400 75" className="h-24 w-full overflow-visible">
+            <svg viewBox="-40 -5 455 95" className="h-24 w-full overflow-visible">
               <defs>
                 <linearGradient id="elevGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#00FF88" stopOpacity="0.45" />
@@ -525,7 +665,7 @@ export default function SpotMap({
               {(() => {
                 const span = Math.max(1, maxElev - minElev);
                 const coordsSvg = elevations.map((el, idx) => {
-                  const x = (idx / (elevations.length - 1)) * 400;
+                  const x = (samples[idx].distance / Math.max(1,totalDistance)) * 400;
                   const y = 60 - ((el - minElev) / span) * 45;
                   return { x, y, el };
                 });
@@ -533,6 +673,7 @@ export default function SpotMap({
                 const areaPath = `M 0,68 L ${pointsStr} L 400,68 Z`;
                 return (
                   <>
+                    {[0,.5,1].map(t=><g key={t}><line x1="0" x2="400" y1={60-t*45} y2={60-t*45} stroke="#64748b" strokeOpacity=".35"/><text x="-4" y={63-t*45} textAnchor="end" fill="#94a3b8" fontSize="8">{Math.round(minElev+t*(maxElev-minElev))} m</text><text x={400*t} y="83" textAnchor="middle" fill="#94a3b8" fontSize="8">{(totalDistance*t/1000).toFixed(2)} km</text></g>)}
                     <path d={areaPath} fill="url(#elevGrad)" />
                     <polyline
                       fill="none"
@@ -540,7 +681,7 @@ export default function SpotMap({
                       strokeWidth="2.5"
                       points={pointsStr}
                     />
-                    {coordsSvg.map((c, idx) => (
+                    {coordsSvg.map((c, idx) => samples[idx].vertex === undefined ? null : (
                       <g key={idx}>
                         <circle
                           cx={c.x}
@@ -558,7 +699,7 @@ export default function SpotMap({
                           fontSize="8"
                           fontWeight="bold"
                         >
-                          P{idx + 1} ({Math.round(c.el)}m)
+                          P{(samples[idx].vertex ?? 0) + 1}
                         </text>
                       </g>
                     ))}
@@ -572,11 +713,13 @@ export default function SpotMap({
             </p>
           )}
 
+          {measurePts.length === 2 && elevations.length === samples.length && elevations.length >= 2 && totalDistance > 0 && <RFLink distances={samples.map(p=>p.distance)} elevations={elevations} />}
+          {measurePts.length > 2 && <p className="text-xs text-slate-400">Para analizar un enlace RF directo, conserva únicamente dos puntos: piloto y dron.</p>}
           {/* TARJETAS DE PUNTOS CON OPCIÓN DE ELIMINAR PUNTO INDIVIDUAL */}
           <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {measurePts.map((pt, idx) => {
-              const elev = elevations[idx];
-              const prevElev = idx > 0 ? elevations[idx - 1] : null;
+              const elev = vertexElev[idx];
+              const prevElev = idx > 0 ? vertexElev[idx - 1] : null;
               const deltaElev =
                 elev !== undefined && prevElev !== null && prevElev !== undefined
                   ? Math.round(elev - prevElev)
@@ -616,6 +759,7 @@ export default function SpotMap({
                         ? `${(distFromStart / 1000).toFixed(2)} km`
                         : `${Math.round(distFromStart)} m`}{' '}
                       · {pt[0].toFixed(4)}, {pt[1].toFixed(4)}
+                      {idx>0 && haversineMeters(measurePts[idx-1],pt)>0 && ` · Az ${bearing(measurePts[idx-1],pt).toFixed(1)}°` }
                     </p>
                   </div>
 
@@ -635,4 +779,42 @@ export default function SpotMap({
       )}
     </div>
   );
+}
+function RFLink({distances,elevations}:{distances:number[];elevations:number[]}) {
+  const [frequency,setFrequency]=useState('5800');
+  const [custom,setCustom]=useState('5800');
+  const [pilot,setPilot]=useState('2');
+  const [drone,setDrone]=useState('30');
+  const [curvature,setCurvature]=useState(true);
+  const f=Number(frequency==='custom'?custom:frequency), a=Number(pilot), b=Number(drone), D=distances[distances.length-1];
+  const valid=[f,a,b,D].every(Number.isFinite)&&f>=100&&f<=100000&&a>=0&&b>=0&&D>0&&pilot!==''&&drone!=='';
+  const lambda=299792458/(f*1e6);
+  const rows=valid?distances.map((d,i)=>{const t=d/D; const terrain=elevations[i]+(curvature?d*(D-d)/(2*6371000):0); const line=(elevations[0]+a)*(1-t)+(elevations[elevations.length-1]+b)*t; const radius=Math.sqrt(Math.max(0,lambda*d*(D-d)/D)); return {d,t,terrain,line,radius,clear:line-terrain};}):[];
+  const worst=rows.reduce((w,r)=>r.clear<w.clear?r:w,rows[0]);
+  const fresnel=rows.reduce((w,r)=>r.clear-.6*r.radius<w.clear-.6*w.radius?r:w,rows[0]);
+  const minimum=rows.length?Math.max(0,...rows.filter(r=>r.t>0).map(r=>b+(.6*r.radius-r.clear)/r.t)):0;
+  const impossible=rows.length>0&&rows[0].clear<0;
+  const low=rows.length?Math.min(...rows.map(r=>Math.min(r.terrain,r.line-r.radius))):0;
+  const high=rows.length?Math.max(...rows.map(r=>Math.max(r.terrain,r.line+r.radius))):1;
+  const y=(h:number)=>125-105*(h-low)/Math.max(1,high-low);
+  const points=(fn:(r:typeof rows[number])=>number)=>rows.map(r=>`${20+360*r.t},${y(fn(r))}`).join(' ');
+  const inputClass='w-full rounded-lg border border-white/15 bg-[#050914] p-2 text-white';
+  return <section className="space-y-3 rounded-xl border border-cyan-400/30 bg-[#050914] p-3 text-xs">
+    <h3 className="font-extrabold text-cyan-300">RF &amp; Flight Intelligence · enlace directo P1 → P2</h3>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <label>Frecuencia (MHz)<select className={inputClass} value={frequency} onChange={e=>setFrequency(e.target.value)}>{['868','915','2400','5800','custom'].map(v=><option key={v} value={v}>{v==='custom'?'Personalizada':v}</option>)}</select></label>
+      {frequency==='custom'&&<label>MHz personalizados<input className={inputClass} type="number" min="100" max="100000" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
+      <label>Antena piloto (m AGL)<input className={inputClass} type="number" min="0" step="0.1" value={pilot} onChange={e=>setPilot(e.target.value)}/></label>
+      <label>Dron (m AGL)<input className={inputClass} type="number" min="0" value={drone} onChange={e=>setDrone(e.target.value)}/></label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={curvature} onChange={e=>setCurvature(e.target.checked)}/> Curvatura terrestre (sin refracción)</label>
+    </div>
+    <SmartHelp label="AGL, Fresnel y pérdida de señal">AGL es altura sobre el terreno local. La primera zona de Fresnel rodea el enlace directo; el despeje del 60% es un criterio orientativo de propagación. FSPL es pérdida en espacio libre, no potencia recibida. Un margen negativo indica invasión del terreno muestreado. La altura teórica no es una autorización de vuelo.</SmartHelp>
+    {!valid?<p className="text-amber-300">Introduce alturas no negativas y frecuencia entre 100 y 100000 MHz.</p>:<>
+      <p className={worst.clear<=0?'text-red-300':fresnel.clear-.6*fresnel.radius<0?'text-amber-300':'text-emerald-300'}>{worst.clear<=0?'Intersección o contacto con terreno muestreado':fresnel.clear-.6*fresnel.radius<0?'Despeje inferior al 60% de Fresnel':'Despeje geométrico y 60% de Fresnel en muestras'}</p>
+      <svg viewBox="0 0 400 150" className="w-full max-h-64" role="img" aria-label="Perfil de enlace RF y terreno"><polygon points={points(r=>r.line+r.radius)+' '+rows.slice().reverse().map(r=>`${20+360*r.t},${y(r.line-r.radius)}`).join(' ')} fill="#22d3ee" opacity=".15"/><polyline points={points(r=>r.terrain)} fill="none" stroke="#00FF88" strokeWidth="2"/><polyline points={points(r=>r.line)} fill="none" stroke="#22d3ee" strokeWidth="2"/><polyline points={points(r=>r.line-.6*r.radius)} fill="none" stroke="#fbbf24" strokeDasharray="4 3"/><text x="20" y="145" fill="#94a3b8" fontSize="9">P1 · 0 km</text><text x="380" y="145" textAnchor="end" fill="#94a3b8" fontSize="9">P2 · {(D/1000).toFixed(2)} km</text></svg>
+      <p className="text-slate-400">Verde: terreno · cian: enlace y Fresnel completo · amarillo: límite inferior del 60%.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><span>Despeje mínimo: {worst.clear.toFixed(1)} m</span><span>Margen Fresnel: {(fresnel.clear-.6*fresnel.radius).toFixed(1)} m a {(fresnel.d/1000).toFixed(2)} km</span><span>FSPL: {(20*Math.log10(4*Math.PI*D/lambda)).toFixed(1)} dB</span><span>Altura teórica P2: {impossible?'No resoluble':Math.ceil(minimum)+' m AGL'}</span></div>
+      <p className="text-amber-300">Estimación exclusivamente sobre muestras del relieve. No incluye edificios, árboles, interferencias, refracción ni presupuesto real del enlace. La altura teórica no es una recomendación de vuelo ni acredita VLOS o autorización.</p>
+    </>}
+  </section>;
 }

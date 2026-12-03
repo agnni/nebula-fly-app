@@ -156,7 +156,7 @@ export async function GET(request: NextRequest) {
     }
     const densityAltFt = densityAltM===null ? null : Math.round(densityAltM/0.3048);
 
-    // Próximas 12 horas
+    // Horas restantes de hoy y días siguientes
     const currentHourIso = data.current?.time?.slice(0, 13);
     let startIndex = data.hourly?.time?.length || 0;
     if (currentHourIso && Array.isArray(data.hourly?.time)) {
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
     }
 
     const hourlyForecast = [];
-    for (let i = startIndex; i < Math.min(startIndex + 12, data.hourly?.time?.length || 0); i++) {
+    for (let i = startIndex; i < (data.hourly?.time?.length || 0); i++) {
       hourlyForecast.push({
         time: data.hourly?.time?.[i].slice(11, 16),
         dateTime: data.hourly?.time?.[i],
