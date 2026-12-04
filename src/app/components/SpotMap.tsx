@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from './LanguageProvider';
 import React, { useEffect, useState } from 'react';
 import {
   MapContainer,
@@ -205,6 +206,7 @@ export default function SpotMap({
   onSelectSpot: (spot: SpotItem) => void;
   center: [number, number];
 }) {
+  const { translateUi } = useLanguage();
   const [missionOpen,setMissionOpen]=useState(false);
   const [missionPoints,setMissionPoints]=useState<MissionPoint[]>([]);
   const [missionRadius,setMissionRadius]=useState(100);
@@ -318,19 +320,19 @@ export default function SpotMap({
   return (
     <div className="space-y-3">
       <form onSubmit={searchMap} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap">
-        <input aria-label="Buscar ubicación" value={query} onChange={e => {searchAbort.current?.abort(); setQuery(e.target.value); setResults([]); setSearchMessage('');}} placeholder="Ciudad, país o latitud, longitud" className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white" />
-        <button type="submit" className="rounded-xl bg-[#00FF88] px-3 py-2 text-xs font-bold text-black">Buscar</button>
-        <button type="button" onClick={() => {setTarget(null); setReset(n => n+1);}} className="rounded-xl border border-white/15 px-3 py-2 text-xs text-white">Vista mundial</button>
-        <button type="button" onClick={markCoordinates} className="rounded-xl border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-300">Marcar coordenadas</button>
+        <input aria-label={translateUi("Buscar ubicación")} value={query} onChange={e => {searchAbort.current?.abort(); setQuery(e.target.value); setResults([]); setSearchMessage('');}} placeholder={translateUi("Ciudad, país o latitud, longitud")} className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white" />
+        <button type="submit" className="rounded-xl bg-[#00FF88] px-3 py-2 text-xs font-bold text-black">{translateUi("Buscar")}</button>
+        <button type="button" onClick={() => {setTarget(null); setReset(n => n+1);}} className="rounded-xl border border-white/15 px-3 py-2 text-xs text-white">{translateUi("Vista mundial")}</button>
+        <button type="button" onClick={markCoordinates} className="rounded-xl border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-300">{translateUi("Marcar coordenadas")}</button>
       </form>
-      {searchMessage && <p role="status" className="text-xs text-slate-300">{searchMessage}</p>}
+      {searchMessage && <p role="status" className="text-xs text-slate-300">{translateUi(searchMessage)}</p>}
       {results.length > 0 && <div className="grid gap-1 rounded-xl border border-white/15 p-2">{results.map((r,i) => <button key={i} type="button" onClick={() => {setTarget([r.latitude,r.longitude]);setResults([]);setQuery(r.name);}} className="rounded-lg p-2 text-left text-xs text-white hover:bg-white/10">{[r.name,r.admin1,r.country].filter(Boolean).join(' · ')}</button>)}</div>}
-      <button type="button" aria-pressed={missionOpen} onClick={()=>{setSolarOpen(false);setMissionOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-cyan-400/40 px-3 py-2 text-xs font-bold text-cyan-300">{missionOpen?'Cerrar misión':'Planificar misión'}</button>
-      <button type="button" aria-pressed={solarOpen} onClick={()=>{setMissionOpen(false);setSolarOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300">☀ {solarOpen?'Cerrar planificador solar':'Planificador solar'}</button>
+      <button type="button" aria-pressed={missionOpen} onClick={()=>{setSolarOpen(false);setMissionOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-cyan-400/40 px-3 py-2 text-xs font-bold text-cyan-300">{missionOpen?translateUi("Cerrar misión"):translateUi("Planificar misión")}</button>
+      <button type="button" aria-pressed={solarOpen} onClick={()=>{setMissionOpen(false);setSolarOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300">☀ {solarOpen?translateUi("Cerrar planificador solar"):translateUi("Planificador solar")}</button>
       <div className="relative flex flex-col gap-2 lg:block lg:h-[470px] w-full">
         {/* BARRA DE HERRAMIENTAS (MARCAR SPOT / DISTANCIA / ÁREA) */}
         <div className="relative lg:absolute lg:left-14 lg:top-3 lg:z-[1000] flex max-w-full lg:max-w-[calc(100%-24rem)] items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
-          <button type="button" onClick={() => setToolMode('explore')} className={`shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-bold ${toolMode === 'explore' ? 'bg-[#00FF88] text-black' : 'text-slate-300'}`}>Explorar</button>
+          <button type="button" onClick={() => setToolMode('explore')} className={`shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-bold ${toolMode === 'explore' ? 'bg-[#00FF88] text-black' : 'text-slate-300'}`}>{translateUi("Explorar")}</button>
           <button
             type="button"
             onClick={() => setToolMode('pin')}
@@ -342,7 +344,7 @@ export default function SpotMap({
           >
             <MapPin className="h-3.5 w-3.5" />
             <span>Spot</span>
-            <span className="hidden sm:inline">/ Pin</span>
+            <span className="hidden sm:inline">/ {translateUi("Fijar marcador")}</span>
           </button>
           <button
             type="button"
@@ -357,8 +359,8 @@ export default function SpotMap({
             }`}
           >
             <Ruler className="h-3.5 w-3.5" />
-            <span>Distancia</span>
-            <span className="hidden md:inline">& Perfil</span>
+            <span>{translateUi("Distancia")}</span>
+            <span className="hidden md:inline">{translateUi("& Perfil")}</span>
           </button>
           <button
             type="button"
@@ -373,7 +375,7 @@ export default function SpotMap({
             }`}
           >
             <Pentagon className="h-3.5 w-3.5" />
-            <span>Área</span>
+            <span>{translateUi("Área")}</span>
           </button>
         </div>
 
@@ -421,7 +423,7 @@ export default function SpotMap({
             <div className="min-w-0">
               {toolMode === 'distance' ? (
                 <span className="block truncate">
-                  📏 Distancia:{' '}
+                  {translateUi("📏 Distancia:")}{' '}
                   <strong className="text-[#00FF88]">
                     {totalDistance >= 1000
                       ? `${(totalDistance / 1000).toFixed(2)} km`
@@ -431,16 +433,16 @@ export default function SpotMap({
                 </span>
               ) : (
                 <span className="block truncate">
-                  📐 Área:{' '}
+                  {translateUi("📐 Área:")}{' '}
                   <strong className="text-[#00FF88]">
                     {areaSqM >= 10000
                       ? `${(areaSqM / 10000).toFixed(2)} ha`
                       : `${Math.round(areaSqM).toLocaleString()} m²`}
                   </strong>{' '}
-                  ({measurePts.length} vértices) · Perímetro: {Math.round(perimeter)} m
+                  ({measurePts.length} {translateUi("vértices) · Perímetro: ")}{Math.round(perimeter)} m
                 </span>
               )}
-              <p className="text-[10px] text-slate-400">{measurePts.length >= 50 ? "Límite: 50 puntos" : "Toca el mapa para agregar puntos"}</p>
+              <p className="text-[10px] text-slate-400">{measurePts.length >= 50 ? translateUi("Límite: 50 puntos") : translateUi("Toca el mapa para agregar puntos")}</p>
             </div>
             {measurePts.length > 0 && (
               <button
@@ -449,7 +451,7 @@ export default function SpotMap({
                   setMeasurePts([]);
                   setElevations([]);
                 }}
-                title="Borrar todos los puntos"
+                title={translateUi("Borrar todos los puntos")}
                 className="shrink-0 rounded-lg bg-red-950/80 p-1.5 text-red-300 hover:bg-red-900"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -502,14 +504,13 @@ export default function SpotMap({
           {missionOpen&&missionPoints.map((p,i)=><Marker key={i} position={p.pt} icon={draftPinIcon}><Popup>P{i+1} · {p.kind} · {p.note}</Popup></Marker>)}
           {missionOpen&&missionPoints.length>1&&<Polyline positions={missionPoints.map(p=>p.pt)} pathOptions={{color:"#22d3ee",dashArray:"6 4"}}/>}
           {missionOpen&&missionPoints.length>0&&missionRadius>0&&<Circle center={missionPoints[0].pt} radius={missionRadius} pathOptions={{color:"#22d3ee",fillOpacity:0.08}}/>}
-          {solarOpen&&solarPoint&&<Marker position={solarPoint} icon={draftPinIcon}><Popup>Punto de análisis solar</Popup></Marker>}
+          {solarOpen&&solarPoint&&<Marker position={solarPoint} icon={draftPinIcon}><Popup>{translateUi("Punto de análisis solar")}</Popup></Marker>}
           {sun&&solarPoint&&<Polyline positions={[solarPoint,destination(...solarPoint,sun.azimuth,500)]} pathOptions={{color:'#fbbf24',weight:4,dashArray:'8 5'}}/>}
           {selectedCoords && (
             <Marker position={[selectedCoords.lat, selectedCoords.lng]} icon={draftPinIcon}>
               <Popup className="nebula-popup">
                 <div className="text-xs font-bold text-amber-300">
-                  📍 Nuevo Pin Seleccionado
-                  <br />
+                  {translateUi("📍 Nuevo Pin Seleccionado")}<br />
                   <span className="font-mono text-[11px] text-slate-300">
                     {selectedCoords.lat}, {selectedCoords.lng}
                   </span>
@@ -561,23 +562,23 @@ export default function SpotMap({
 
                     <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#050914] p-2 text-[10px]">
                       <div>
-                        <span className="text-slate-400">Riesgo:</span>{' '}
+                        <span className="text-slate-400">{translateUi("Riesgo:")}</span>{' '}
                         <strong className="text-amber-300">{spot.nivel_riesgo}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-400">Acceso:</span>{' '}
-                        <strong className="text-white">{spot.acceso || 'Libre / Público'}</strong>
+                        <span className="text-slate-400">{translateUi("Acceso:")}</span>{' '}
+                        <strong className="text-white">{spot.acceso || translateUi("Libre / Público")}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-400">Señal RF:</span>{' '}
+                        <span className="text-slate-400">{translateUi("Señal RF:")}</span>{' '}
                         <strong className="text-cyan-300">
-                          {spot.interferencia_rf || 'Limpia (Baja)'}
+                          {spot.interferencia_rf || translateUi("Limpia (Baja)")}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-400">Horario:</span>{' '}
+                        <span className="text-slate-400">{translateUi("Horario:")}</span>{' '}
                         <strong className="text-emerald-300">
-                          {spot.mejor_horario || 'Cualquier hora'}
+                          {spot.mejor_horario || translateUi("Cualquier hora")}
                         </strong>
                       </div>
                     </div>
@@ -622,18 +623,17 @@ export default function SpotMap({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-extrabold text-[#00FF88]">
               <Mountain className="h-4 w-4" />
-              Perfil de Elevación del Terreno (AMSL)
-            </div>
+              {translateUi("Perfil de Elevación del Terreno (AMSL)")}</div>
             {elevations.length > 0 && (
               <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
                 <span>
-                  Mín: <strong>{Math.round(minElev)} m</strong>
+                  {translateUi("Mín: ")}<strong>{Math.round(minElev)} m</strong>
                 </span>
                 <span>
-                  Máx: <strong>{Math.round(maxElev)} m</strong>
+                  {translateUi("Máx: ")}<strong>{Math.round(maxElev)} m</strong>
                 </span>
                 <span className="text-amber-300">
-                  Rango vertical: <strong>{Math.round(elevDiff)} m</strong>
+                  {translateUi("Rango vertical: ")}<strong>{Math.round(elevDiff)} m</strong>
                 </span>
                 <button
                   type="button"
@@ -643,17 +643,16 @@ export default function SpotMap({
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-red-950/70 px-2 py-1 text-[10px] font-bold text-red-300 hover:bg-red-900"
                 >
-                  <Trash2 className="h-3 w-3" /> Limpiar todo
-                </button>
+                  <Trash2 className="h-3 w-3" /> {translateUi("Limpiar todo")}</button>
               </div>
             )}
           </div>
 
-          <p className="text-xs text-slate-400">Modelo de elevación Open-Meteo · {samples.length} muestras · separación máxima {Math.round(Math.max(0,...samples.slice(1).map((p,i)=>p.distance-samples[i].distance)))} m · estimación, no incluye necesariamente obstáculos. Distancias sobre esfera.</p>
-          {elevations.length>=2 && <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>Ascenso: +{Math.round(ascent)} m</span><span>Descenso: −{Math.round(descent)} m</span><span>Pendiente máx. (tramos ≥10 m): {maxSlope.toFixed(1)}%</span><span>Cambio neto: {Math.round(elevations[elevations.length-1]-elevations[0])} m</span></div>}
-          <SmartHelp label="Interpretar el perfil topográfico">AMSL es la altitud sobre el nivel medio del mar. Ascenso y descenso suman cambios entre muestras; pendiente es cambio vertical dividido entre distancia horizontal. El modelo puede omitir obstáculos y detalles entre muestras.</SmartHelp>
-          {elevError ? <p role="alert" className="text-xs text-amber-300">{elevError} <button type="button" onClick={()=>setRetryElev(n=>n+1)} className="underline">Reintentar</button></p> : loadingElev ? (
-            <p className="text-xs text-slate-400">Calculando altitud de los puntos...</p>
+          <p className="text-xs text-slate-400">{translateUi("Modelo de elevación Open-Meteo · ")}{samples.length} {translateUi("muestras · separación máxima ")}{Math.round(Math.max(0,...samples.slice(1).map((p,i)=>p.distance-samples[i].distance)))} {translateUi("m · estimación, no incluye necesariamente obstáculos. Distancias sobre esfera.")}</p>
+          {elevations.length>=2 && <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4"><span>{translateUi("Ascenso: +")}{Math.round(ascent)} m</span><span>{translateUi("Descenso: −")}{Math.round(descent)} m</span><span>{translateUi("Pendiente máx. (tramos ≥10 m): ")}{maxSlope.toFixed(1)}%</span><span>{translateUi("Cambio neto: ")}{Math.round(elevations[elevations.length-1]-elevations[0])} m</span></div>}
+          <SmartHelp label={translateUi("Interpretar el perfil topográfico")}>{translateUi("AMSL es la altitud sobre el nivel medio del mar. Ascenso y descenso suman cambios entre muestras; pendiente es cambio vertical dividido entre distancia horizontal. El modelo puede omitir obstáculos y detalles entre muestras.")}</SmartHelp>
+          {elevError ? <p role="alert" className="text-xs text-amber-300">{translateUi(elevError)} <button type="button" onClick={()=>setRetryElev(n=>n+1)} className="underline">{translateUi("Reintentar")}</button></p> : loadingElev ? (
+            <p className="text-xs text-slate-400">{translateUi("Calculando altitud de los puntos...")}</p>
           ) : elevations.length >= 2 ? (
             <svg viewBox="-40 -5 455 95" className="h-24 w-full overflow-visible">
               <defs>
@@ -709,12 +708,11 @@ export default function SpotMap({
             </svg>
           ) : (
             <p className="text-xs text-slate-400">
-              Marca al menos 2 puntos en el mapa para trazar la curva de elevación.
-            </p>
+              {translateUi("Marca al menos 2 puntos en el mapa para trazar la curva de elevación.")}</p>
           )}
 
           {measurePts.length === 2 && elevations.length === samples.length && elevations.length >= 2 && totalDistance > 0 && <RFLink distances={samples.map(p=>p.distance)} elevations={elevations} />}
-          {measurePts.length > 2 && <p className="text-xs text-slate-400">Para analizar un enlace RF directo, conserva únicamente dos puntos: piloto y dron.</p>}
+          {measurePts.length > 2 && <p className="text-xs text-slate-400">{translateUi("Para analizar un enlace RF directo, conserva únicamente dos puntos: piloto y dron.")}</p>}
           {/* TARJETAS DE PUNTOS CON OPCIÓN DE ELIMINAR PUNTO INDIVIDUAL */}
           <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {measurePts.map((pt, idx) => {
@@ -754,7 +752,7 @@ export default function SpotMap({
                       )}
                     </div>
                     <p className="mt-0.5 text-[10px] text-slate-400">
-                      Dist:{' '}
+                      {translateUi("Dist:")}{' '}
                       {distFromStart >= 1000
                         ? `${(distFromStart / 1000).toFixed(2)} km`
                         : `${Math.round(distFromStart)} m`}{' '}
@@ -781,6 +779,7 @@ export default function SpotMap({
   );
 }
 function RFLink({distances,elevations}:{distances:number[];elevations:number[]}) {
+  const { translateUi } = useLanguage();
   const [frequency,setFrequency]=useState('5800');
   const [custom,setCustom]=useState('5800');
   const [pilot,setPilot]=useState('2');
@@ -800,21 +799,21 @@ function RFLink({distances,elevations}:{distances:number[];elevations:number[]})
   const points=(fn:(r:typeof rows[number])=>number)=>rows.map(r=>`${20+360*r.t},${y(fn(r))}`).join(' ');
   const inputClass='w-full rounded-lg border border-white/15 bg-[#050914] p-2 text-white';
   return <section className="space-y-3 rounded-xl border border-cyan-400/30 bg-[#050914] p-3 text-xs">
-    <h3 className="font-extrabold text-cyan-300">RF &amp; Flight Intelligence · enlace directo P1 → P2</h3>
+    <h3 className="font-extrabold text-cyan-300">{translateUi("RF & Flight Intelligence · enlace directo P1 → P2")}</h3>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <label>Frecuencia (MHz)<select className={inputClass} value={frequency} onChange={e=>setFrequency(e.target.value)}>{['868','915','2400','5800','custom'].map(v=><option key={v} value={v}>{v==='custom'?'Personalizada':v}</option>)}</select></label>
-      {frequency==='custom'&&<label>MHz personalizados<input className={inputClass} type="number" min="100" max="100000" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
-      <label>Antena piloto (m AGL)<input className={inputClass} type="number" min="0" step="0.1" value={pilot} onChange={e=>setPilot(e.target.value)}/></label>
-      <label>Dron (m AGL)<input className={inputClass} type="number" min="0" value={drone} onChange={e=>setDrone(e.target.value)}/></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={curvature} onChange={e=>setCurvature(e.target.checked)}/> Curvatura terrestre (sin refracción)</label>
+      <label>{translateUi("Frecuencia (MHz)")}<select className={inputClass} value={frequency} onChange={e=>setFrequency(e.target.value)}>{['868','915','2400','5800','custom'].map(v=><option key={v} value={v}>{v==='custom'?translateUi("Personalizada"):v}</option>)}</select></label>
+      {frequency==='custom'&&<label>{translateUi("MHz personalizados")}<input className={inputClass} type="number" min="100" max="100000" value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
+      <label>{translateUi("Antena piloto (m AGL)")}<input className={inputClass} type="number" min="0" step="0.1" value={pilot} onChange={e=>setPilot(e.target.value)}/></label>
+      <label>{translateUi("Dron (m AGL)")}<input className={inputClass} type="number" min="0" value={drone} onChange={e=>setDrone(e.target.value)}/></label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={curvature} onChange={e=>setCurvature(e.target.checked)}/> {translateUi("Curvatura terrestre (sin refracción)")}</label>
     </div>
-    <SmartHelp label="AGL, Fresnel y pérdida de señal">AGL es altura sobre el terreno local. La primera zona de Fresnel rodea el enlace directo; el despeje del 60% es un criterio orientativo de propagación. FSPL es pérdida en espacio libre, no potencia recibida. Un margen negativo indica invasión del terreno muestreado. La altura teórica no es una autorización de vuelo.</SmartHelp>
-    {!valid?<p className="text-amber-300">Introduce alturas no negativas y frecuencia entre 100 y 100000 MHz.</p>:<>
-      <p className={worst.clear<=0?'text-red-300':fresnel.clear-.6*fresnel.radius<0?'text-amber-300':'text-emerald-300'}>{worst.clear<=0?'Intersección o contacto con terreno muestreado':fresnel.clear-.6*fresnel.radius<0?'Despeje inferior al 60% de Fresnel':'Despeje geométrico y 60% de Fresnel en muestras'}</p>
-      <svg viewBox="0 0 400 150" className="w-full max-h-64" role="img" aria-label="Perfil de enlace RF y terreno"><polygon points={points(r=>r.line+r.radius)+' '+rows.slice().reverse().map(r=>`${20+360*r.t},${y(r.line-r.radius)}`).join(' ')} fill="#22d3ee" opacity=".15"/><polyline points={points(r=>r.terrain)} fill="none" stroke="#00FF88" strokeWidth="2"/><polyline points={points(r=>r.line)} fill="none" stroke="#22d3ee" strokeWidth="2"/><polyline points={points(r=>r.line-.6*r.radius)} fill="none" stroke="#fbbf24" strokeDasharray="4 3"/><text x="20" y="145" fill="#94a3b8" fontSize="9">P1 · 0 km</text><text x="380" y="145" textAnchor="end" fill="#94a3b8" fontSize="9">P2 · {(D/1000).toFixed(2)} km</text></svg>
-      <p className="text-slate-400">Verde: terreno · cian: enlace y Fresnel completo · amarillo: límite inferior del 60%.</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><span>Despeje mínimo: {worst.clear.toFixed(1)} m</span><span>Margen Fresnel: {(fresnel.clear-.6*fresnel.radius).toFixed(1)} m a {(fresnel.d/1000).toFixed(2)} km</span><span>FSPL: {(20*Math.log10(4*Math.PI*D/lambda)).toFixed(1)} dB</span><span>Altura teórica P2: {impossible?'No resoluble':Math.ceil(minimum)+' m AGL'}</span></div>
-      <p className="text-amber-300">Estimación exclusivamente sobre muestras del relieve. No incluye edificios, árboles, interferencias, refracción ni presupuesto real del enlace. La altura teórica no es una recomendación de vuelo ni acredita VLOS o autorización.</p>
+    <SmartHelp label={translateUi("AGL, Fresnel y pérdida de señal")}>{translateUi("AGL es altura sobre el terreno local. La primera zona de Fresnel rodea el enlace directo; el despeje del 60% es un criterio orientativo de propagación. FSPL es pérdida en espacio libre, no potencia recibida. Un margen negativo indica invasión del terreno muestreado. La altura teórica no es una autorización de vuelo.")}</SmartHelp>
+    {!valid?<p className="text-amber-300">{translateUi("Introduce alturas no negativas y frecuencia entre 100 y 100000 MHz.")}</p>:<>
+      <p className={worst.clear<=0?'text-red-300':fresnel.clear-.6*fresnel.radius<0?'text-amber-300':'text-emerald-300'}>{worst.clear<=0?translateUi("Intersección o contacto con terreno muestreado"):fresnel.clear-.6*fresnel.radius<0?translateUi("Despeje inferior al 60% de Fresnel"):translateUi("Despeje geométrico y 60% de Fresnel en muestras")}</p>
+      <svg viewBox="0 0 400 150" className="w-full max-h-64" role="img" aria-label={translateUi("Perfil de enlace RF y terreno")}><polygon points={points(r=>r.line+r.radius)+' '+rows.slice().reverse().map(r=>`${20+360*r.t},${y(r.line-r.radius)}`).join(' ')} fill="#22d3ee" opacity=".15"/><polyline points={points(r=>r.terrain)} fill="none" stroke="#00FF88" strokeWidth="2"/><polyline points={points(r=>r.line)} fill="none" stroke="#22d3ee" strokeWidth="2"/><polyline points={points(r=>r.line-.6*r.radius)} fill="none" stroke="#fbbf24" strokeDasharray="4 3"/><text x="20" y="145" fill="#94a3b8" fontSize="9">P1 · 0 km</text><text x="380" y="145" textAnchor="end" fill="#94a3b8" fontSize="9">P2 · {(D/1000).toFixed(2)} km</text></svg>
+      <p className="text-slate-400">{translateUi("Verde: terreno · cian: enlace y Fresnel completo · amarillo: límite inferior del 60%.")}</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><span>{translateUi("Despeje mínimo: ")}{worst.clear.toFixed(1)} m</span><span>{translateUi("Margen Fresnel: ")}{(fresnel.clear-.6*fresnel.radius).toFixed(1)} {translateUi("m a ")}{(fresnel.d/1000).toFixed(2)} km</span><span>FSPL: {(20*Math.log10(4*Math.PI*D/lambda)).toFixed(1)} dB</span><span>{translateUi("Altura teórica P2: ")}{impossible?translateUi("No resoluble"):Math.ceil(minimum)+' m AGL'}</span></div>
+      <p className="text-amber-300">{translateUi("Estimación exclusivamente sobre muestras del relieve. No incluye edificios, árboles, interferencias, refracción ni presupuesto real del enlace. La altura teórica no es una recomendación de vuelo ni acredita VLOS o autorización.")}</p>
     </>}
   </section>;
 }

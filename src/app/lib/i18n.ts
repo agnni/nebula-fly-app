@@ -42,6 +42,19 @@ export const DICT = {
       "noVideos": "Aún no hay videos aprobados en esta sección",
       "videoHelp": "Envía tu enlace de YouTube, Instagram Reel o Drive para que un Admin lo revise y publique."
 },
+    admin: {
+      open: 'Abrir Panel Admin',
+      shortLabel: 'Admin',
+      title: 'Nebula Admin',
+      description: 'Selecciona un sector para gestionar su contenido.',
+      back: 'Volver al módulo anterior',
+    },
+    regulations: {
+      loading: 'Cargando normatividad…',
+      empty: 'Aún no hay normativas publicadas. Consulta las fuentes oficiales de tu país antes de volar.',
+      error: 'No se pudo cargar la normatividad. Comprueba tu conexión e inténtalo de nuevo.',
+      selectCountry: 'Selecciona una bandera para consultar las fuentes aeronáuticas, recomendaciones de campo y mapas oficiales de zonas restringidas.',
+    },
     common: { language: "Idioma", profile: "Abrir mi perfil y estadísticas", access: "Entrar / Vincular", syncing: "Sincronizando telemetría...", loadingResources: "Cargando recursos...", resourceError: "No se pudieron cargar los recursos.", retry: "Reintentar" },
     auth: {
       "title": "Acceso Pilotos Nebula Fly",
@@ -159,6 +172,19 @@ export const DICT = {
       "noVideos": "No approved videos in this section yet",
       "videoHelp": "Submit a YouTube, Instagram Reel or Drive link for an admin to review and publish."
 },
+    admin: {
+      open: 'Open Admin panel',
+      shortLabel: 'Admin',
+      title: 'Nebula Admin',
+      description: 'Select a section to manage its content.',
+      back: 'Return to previous module',
+    },
+    regulations: {
+      loading: 'Loading regulations…',
+      empty: 'No regulations have been published yet. Check your country’s official sources before flying.',
+      error: 'Could not load regulations. Check your connection and try again.',
+      selectCountry: 'Select a flag to view aviation sources, field recommendations and official restricted-area maps.',
+    },
     common: { language: "Language", profile: "Open my profile and stats", access: "Sign in / Link", syncing: "Syncing telemetry...", loadingResources: "Loading resources...", resourceError: "Could not load resources.", retry: "Retry" },
     auth: {
       "title": "Nebula Fly Pilot Access",

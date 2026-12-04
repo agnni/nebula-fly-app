@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from './LanguageProvider';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   Sun, Sunrise, Sunset, Navigation, Search, MapPin,
@@ -81,6 +82,7 @@ function getWindCardinal(deg: number) {
 
 // Compact disclosure with native buttons: Tab, Enter, Space and Escape.
 function CompactPicker({label,value,options,onChange}:{label:string;value:string;options:{value:string;label:string}[];onChange:(value:string)=>void}) {
+  const { translateUi } = useLanguage();
   const [open,setOpen]=useState(false);
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -93,7 +95,7 @@ function CompactPicker({label,value,options,onChange}:{label:string;value:string
   },[open]);
   return <div ref={root} className="relative inline-flex flex-wrap items-center gap-2 max-w-full text-xs" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}} onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();setOpen(false);trigger.current?.focus();}}}>
     <span id={id+'-label'}>{label}</span>
-    <button ref={trigger} type="button" disabled={!options.length} aria-expanded={open} aria-controls={id} aria-labelledby={id+'-label '+id+'-value'} className="flex items-center gap-2 rounded-lg border border-white/20 bg-[#050811] px-3 py-2 min-h-[40px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={()=>setOpen(v=>!v)}><span id={id+'-value'}>{options.find(o=>o.value===value)?.label||'Sin datos'}</span><span aria-hidden="true">{open?'▴':'▾'}</span></button>
+    <button ref={trigger} type="button" disabled={!options.length} aria-expanded={open} aria-controls={id} aria-labelledby={id+'-label '+id+'-value'} className="flex items-center gap-2 rounded-lg border border-white/20 bg-[#050811] px-3 py-2 min-h-[40px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={()=>setOpen(v=>!v)}><span id={id+'-value'}>{options.find(o=>o.value===value)?.label||translateUi("Sin datos")}</span><span aria-hidden="true">{open?'▴':'▾'}</span></button>
     {open&&<div id={id} role="group" aria-labelledby={id+'-label'} className="absolute top-full left-0 z-30 mt-1 w-max max-w-full min-w-[150px] max-h-60 overflow-y-auto rounded-lg border border-slate-600 bg-[#111d2c] p-1 shadow-xl">{options.map(o=><button key={o.value} type="button" aria-pressed={o.value===value} onClick={()=>{onChange(o.value);setOpen(false);trigger.current?.focus();}} className={'flex w-full items-center justify-between gap-3 rounded px-3 py-2 min-h-[40px] text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 '+(o.value===value?'bg-[#103b30] text-[#00ff88]':'text-slate-200 hover:bg-white/10')}><span>{o.label}</span>{o.value===value&&<span aria-hidden="true">✓</span>}</button>)}</div>}
   </div>;
 }
@@ -103,6 +105,8 @@ export default function WeatherPreFlight({
   initialCoords = null,
   initialLabel = '',
 }: WeatherPreFlightProps) {
+  const { translateUi, lang } = useLanguage();
+  const locale = lang === "en" ? "en-US" : "es-MX";
   type Location = {lat:number; lon:number; label:string};
   const validLocation = (v:any): v is Location => !!v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat)<=90 && Math.abs(v.lon)<=180 && typeof v.label==='string';
   const [coords, setCoords] = useState<Location | null>(null);
@@ -113,6 +117,7 @@ export default function WeatherPreFlight({
   const [suggestions, setSuggestions] = useState<GeoSuggestion[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [searchingGeo, setSearchingGeo] = useState(false);
+  const [geoUnavailable, setGeoUnavailable] = useState(false);
 
   const [units,setUnits] = useState({wind:'m/s',temp:'°C',alt:'m'});
   useEffect(()=>{try{const u=JSON.parse(localStorage.getItem('nebula-weather-units')||'null');if(u && ['m/s','km/h','mph','kt'].includes(u.wind)&&['°C','°F'].includes(u.temp)&&['m','ft'].includes(u.alt))setUnits(u);}catch{}},[]);
@@ -177,12 +182,15 @@ export default function WeatherPreFlight({
       setSearchingGeo(true);
       try {
         const res = await fetch(`/api/weather?action=search&q=${encodeURIComponent(searchQuery)}`, {signal:controller.signal});
+        if (!res.ok) throw new Error('Geocoding unavailable');
         const data = await res.json();
         if (controller.signal.aborted) return;
+        setGeoUnavailable(false);
         setSuggestions([...matchingSpots, ...(data.results || [])]);
         setShowDropdown(true);
       } catch {
         if (controller.signal.aborted) return;
+        setGeoUnavailable(true);
         setSuggestions(matchingSpots);
         if (matchingSpots.length > 0) setShowDropdown(true);
       } finally {
@@ -205,13 +213,13 @@ export default function WeatherPreFlight({
       const data = await res.json();
       if (controller.signal.aborted) return;
       if (!res.ok || data.error) {
-        setErrorMsg(data.error || 'No se pudieron cargar los datos del clima.');
+        setErrorMsg(data.error || translateUi("No se pudieron cargar los datos del clima."));
       } else {
         setWeather(data);
       }
     } catch {
       if (controller.signal.aborted) return;
-      setErrorMsg('Error de conexión con el servidor de telemetría.');
+      setErrorMsg(translateUi("Error de conexión con el servidor de telemetría."));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -226,7 +234,7 @@ export default function WeatherPreFlight({
   const handleUseMyLocation = () => {
     setGpsError('');
     const version=++locationVersion.current;
-    if (!navigator.geolocation) {setGpsError('GPS no disponible. Busca una ciudad.');return;}
+    if (!navigator.geolocation) {setGpsError(translateUi("GPS no disponible. Busca una ciudad."));return;}
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if(version!==locationVersion.current)return;
@@ -237,7 +245,7 @@ export default function WeatherPreFlight({
         });
         setSearchQuery('');
       },
-      () => {if(version===locationVersion.current)setGpsError('No se pudo obtener tu ubicación. Busca una ciudad o revisa los permisos.');},
+      () => {if(version===locationVersion.current)setGpsError(translateUi("No se pudo obtener tu ubicación. Busca una ciudad o revisa los permisos."));},
       {timeout:12000,maximumAge:60000,enableHighAccuracy:false}
     );
   };
@@ -276,20 +284,20 @@ export default function WeatherPreFlight({
   return (
     <div className="space-y-5 animate-hud-enter">
       <section className="bg-[#090f1d] border border-white/10 rounded-2xl p-4 space-y-3">
-        <h3 className="font-bold text-[#00ff88]">Perfil meteorológico de aeronave</h3>
-        <CompactPicker label="Perfil de aeronave" value={aircraft.preset} options={Object.entries(aircraftPresets).map(([value,a])=>({value,label:a.label}))} onChange={value=>{const preset=value as AircraftProfile['preset'];const a=aircraftPresets[preset];if(a)updateAircraft({preset,wind:a.wind,gust:a.gust,rain:a.rain});}}/>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{([{key:'wind',label:'Viento máximo (m/s)',min:.5,max:8.5,step:.5},{key:'gust',label:'Ráfagas máximas (m/s)',min:.5,max:11,step:.5},{key:'rain',label:'Probabilidad de lluvia (%)',min:0,max:10,step:1}] as const).map(f=><label key={f.key} className="text-xs text-slate-300">{f.label}: <strong>{aircraft[f.key]}</strong><input className="block w-full accent-[#00ff88]" type="range" min={f.min} max={f.max} step={f.step} value={aircraft[f.key]} onChange={e=>updateAircraft({...aircraft,[f.key]:Number(e.target.value)})}/></label>)}</div>
-        <button type="button" className="text-xs text-cyan-300 underline" onClick={()=>{const a=aircraftPresets[aircraft.preset];updateAircraft({preset:aircraft.preset,wind:a.wind,gust:a.gust,rain:a.rain});}}>Restablecer perfil</button>
-        <p className="text-xs text-slate-400">Preferencias orientativas, no especificaciones certificadas. Los avisos críticos generales no se desactivan. Guardado en este navegador, compartido entre cuentas del dispositivo.</p>
+        <h3 className="font-bold text-[#00ff88]">{translateUi("Perfil meteorológico de aeronave")}</h3>
+        <CompactPicker label={translateUi("Perfil de aeronave")} value={aircraft.preset} options={Object.entries(aircraftPresets).map(([value,a])=>({value,label:a.label}))} onChange={value=>{const preset=value as AircraftProfile['preset'];const a=aircraftPresets[preset];if(a)updateAircraft({preset,wind:a.wind,gust:a.gust,rain:a.rain});}}/>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{([{key:'wind',label:'Viento máximo (m/s)',min:.5,max:8.5,step:.5},{key:'gust',label:'Ráfagas máximas (m/s)',min:.5,max:11,step:.5},{key:'rain',label:'Probabilidad de lluvia (%)',min:0,max:10,step:1}] as const).map(f=><label key={f.key} className="text-xs text-slate-300">{translateUi(f.label)}: <strong>{aircraft[f.key]}</strong><input className="block w-full accent-[#00ff88]" type="range" min={f.min} max={f.max} step={f.step} value={aircraft[f.key]} onChange={e=>updateAircraft({...aircraft,[f.key]:Number(e.target.value)})}/></label>)}</div>
+        <button type="button" className="text-xs text-cyan-300 underline" onClick={()=>{const a=aircraftPresets[aircraft.preset];updateAircraft({preset:aircraft.preset,wind:a.wind,gust:a.gust,rain:a.rain});}}>{translateUi("Restablecer perfil")}</button>
+        <p className="text-xs text-slate-400">{translateUi("Preferencias orientativas, no especificaciones certificadas. Los avisos críticos generales no se desactivan. Guardado en este navegador, compartido entre cuentas del dispositivo.")}</p>
         <details className="rounded-lg border border-white/10 p-3 text-xs text-slate-300">
-          <summary className="cursor-pointer font-semibold text-cyan-300">¿Cómo funciona esta herramienta?</summary>
+          <summary className="cursor-pointer font-semibold text-cyan-300">{translateUi("¿Cómo funciona esta herramienta?")}</summary>
           <div className="mt-3 space-y-2 leading-relaxed">
-            <p>Personaliza los criterios meteorológicos según tu aeronave y experiencia. Cambiar el perfil modifica los umbrales de evaluación, no el pronóstico.</p>
-            <p><strong>Viento máximo:</strong> umbral de viento sostenido. Las horas candidatas consideran el viento a 10, 80 y 120 m sobre el suelo.</p>
-            <p><strong>Ráfagas máximas:</strong> umbral para incrementos temporales de la velocidad del viento.</p>
-            <p><strong>Probabilidad de lluvia:</strong> máximo aceptado para las horas candidatas; 0% no garantiza ausencia de lluvia.</p>
-            <p><strong>General:</strong> referencia inicial. <strong>Tiny Whoop:</strong> aeronaves pequeñas y ligeras. <strong>Cinewhoop:</strong> vuelos de captura audiovisual. <strong>Freestyle FPV:</strong> vuelo acrobático. <strong>Long Range FPV:</strong> planificación de recorridos con especial atención al viento de regreso y la autonomía.</p>
-            <p>Los valores son orientativos y editables, no límites certificados. Las alertas críticas generales siguen activas. Comprueba el entorno, el manual de tu equipo y la normativa aplicable.</p>
+            <p>{translateUi("Personaliza los criterios meteorológicos según tu aeronave y experiencia. Cambiar el perfil modifica los umbrales de evaluación, no el pronóstico.")}</p>
+            <p><strong>{translateUi("Viento máximo:")}</strong> {translateUi("umbral de viento sostenido. Las horas candidatas consideran el viento a 10, 80 y 120 m sobre el suelo.")}</p>
+            <p><strong>{translateUi("Ráfagas máximas:")}</strong> {translateUi("umbral para incrementos temporales de la velocidad del viento.")}</p>
+            <p><strong>{translateUi("Probabilidad de lluvia:")}</strong> {translateUi("máximo aceptado para las horas candidatas; 0% no garantiza ausencia de lluvia.")}</p>
+            <p><strong>General:</strong> {translateUi("referencia inicial. ")}<strong>Tiny Whoop:</strong> {translateUi("aeronaves pequeñas y ligeras. ")}<strong>Cinewhoop:</strong> {translateUi("vuelos de captura audiovisual. ")}<strong>Freestyle FPV:</strong> {translateUi("vuelo acrobático. ")}<strong>Long Range FPV:</strong> {translateUi("planificación de recorridos con especial atención al viento de regreso y la autonomía.")}</p>
+            <p>{translateUi("Los valores son orientativos y editables, no límites certificados. Las alertas críticas generales siguen activas. Comprueba el entorno, el manual de tu equipo y la normativa aplicable.")}</p>
           </div>
         </details>
       </section>
@@ -303,8 +311,11 @@ export default function WeatherPreFlight({
                 type="text"
                 value={searchQuery}
                 onFocus={() => suggestions.length > 0 && setShowDropdown(true)}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar ciudad, spot o municipio (ej. Valle de Bravo, Ajusco, Guadalajara)..."
+                onChange={(e) => {
+                  setGeoUnavailable(false);
+                  setSearchQuery(e.target.value);
+                }}
+                placeholder={translateUi("Buscar ciudad, spot o municipio (ej. Valle de Bravo, Ajusco, Guadalajara)...")}
                 className="bg-transparent text-sm text-white placeholder-slate-500 w-full focus:outline-none"
               />
               {searchingGeo && <RefreshCw className="w-4 h-4 text-[#00ff88] animate-spin ml-2" />}
@@ -327,7 +338,7 @@ export default function WeatherPreFlight({
                     </div>
                     {!item.isSpot && (
                       <span className="text-[11px] font-mono text-[#00ff88] bg-[#00ff88]/10 px-2 py-0.5 rounded border border-[#00ff88]/25">
-                        {item.elevation}m AMSL
+                        {item.elevation} {translateUi("m s. n. m.")}
                       </span>
                     )}
                   </button>
@@ -342,47 +353,48 @@ export default function WeatherPreFlight({
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#00ff88] hover:bg-[#00e67a] text-[#050811] font-extrabold text-xs uppercase tracking-wider transition-all active:scale-95 shadow-[0_0_15px_rgba(0,255,136,0.3)]"
             >
               <Navigation className="w-3.5 h-3.5" />
-              Usar GPS
-            </button>
+              {translateUi("Usar GPS")}</button>
             <button
               disabled={!coords || loading}
               onClick={() => coords && fetchWeather(coords.lat, coords.lon)}
               className="p-2.5 rounded-xl bg-[#050811] hover:bg-[#00ff88]/10 border border-white/10 hover:border-[#00ff88]/40 text-slate-300 hover:text-[#00ff88] transition-all"
-              title="Actualizar telemetría"
+              title={translateUi("Actualizar telemetría")}
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#00ff88]' : ''}`} />
             </button>
           </div>
         </div>
 
+        {geoUnavailable && searchQuery.trim().length >= 2 && (
+          <p role="status" className="mt-2 text-xs text-amber-200">
+            {translateUi("No se pudo consultar el buscador de ciudades. Vuelve a intentar o elige un spot local.")}</p>
+        )}
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
           <MapPin className="w-3.5 h-3.5 text-[#00ff88]" />
-          <span className="font-semibold text-slate-200">{coords?.label || 'Selecciona una ubicación'}</span>
+          <span className="font-semibold text-slate-200">{coords?.label.replace(/^Ubicación GPS (?=\(-?\d)/, `${translateUi("Ubicación GPS")} `) || translateUi("Selecciona una ubicación")}</span>
           <span className="font-mono text-slate-500">
             {coords && `(${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)})`}
           </span>
         </div>
       </div>
 
-      {gpsError && <p role="status" className="text-amber-300 text-sm">{gpsError}</p>}
-      {locationReady && !coords && <p className="p-5 text-slate-300">Busca una ciudad o usa GPS para consultar el clima de tu zona. La última ubicación se guarda únicamente en este navegador.</p>}
-      {coords && <button className="text-xs text-slate-400 underline" onClick={()=>{locationVersion.current++;requestRef.current?.abort();setCoords(null);setWeather(null);setErrorMsg(null);try{localStorage.removeItem('nebula-weather-location-v2');}catch{}}}>Olvidar ubicación guardada</button>}
+      {gpsError && <p role="status" className="text-amber-300 text-sm">{translateUi(gpsError)}</p>}
+      {locationReady && !coords && <p className="p-5 text-slate-300">{translateUi("Busca una ciudad o usa GPS para consultar el clima de tu zona. La última ubicación se guarda únicamente en este navegador.")}</p>}
+      {coords && <button className="text-xs text-slate-400 underline" onClick={()=>{locationVersion.current++;requestRef.current?.abort();setCoords(null);setWeather(null);setErrorMsg(null);try{localStorage.removeItem('nebula-weather-location-v2');}catch{}}}>{translateUi("Olvidar ubicación guardada")}</button>}
       {/* ESTADO DE CARGA O ERROR */}
       {loading && !weather ? (
         <div className="p-12 text-center text-slate-300 bg-[#090f1d]/90 rounded-2xl border border-[#00ff88]/20">
           <RefreshCw className="w-6 h-6 animate-spin text-[#00ff88] mx-auto mb-2" />
-          Consultando modelos meteorológicos y actividad geomagnética...
-        </div>
+          {translateUi("Consultando modelos meteorológicos y actividad geomagnética...")}</div>
       ) : errorMsg && !weather ? (
         <div className="p-8 text-center bg-[#090f1d]/90 rounded-2xl border border-rose-500/40 text-rose-300 space-y-3">
-          <p className="font-semibold">{errorMsg}</p>
+          <p className="font-semibold">{translateUi(errorMsg ?? "")}</p>
           <button
             disabled={!coords || loading}
               onClick={() => coords && fetchWeather(coords.lat, coords.lon)}
             className="px-4 py-2 rounded-xl bg-[#00ff88] text-[#050811] font-bold text-xs uppercase"
           >
-            Reintentar conexión
-          </button>
+            {translateUi("Reintentar conexión")}</button>
         </div>
       ) : active && weather && (
         <>
@@ -406,10 +418,9 @@ export default function WeatherPreFlight({
               )}
               <div>
                 <p className="text-[11px] uppercase tracking-widest opacity-80 font-bold text-slate-300">
-                  Evaluación orientativa · no autoriza vuelo
-                </p>
+                  {translateUi("Evaluación orientativa · no autoriza vuelo")}</p>
                 <p className="text-xl font-black tracking-tight text-white">
-                  {isDanger ? 'NO VOLAR — CONDICIONES CRÍTICAS' : hasWarning ? (incomplete ? 'DATOS INCOMPLETOS — VERIFICAR' : 'ATENCIÓN — REVISAR ALERTAS') : 'SIN ALERTAS EN LOS UMBRALES DE REFERENCIA'}
+                  {isDanger ? translateUi("NO VOLAR — CONDICIONES CRÍTICAS") : hasWarning ? (incomplete ? translateUi("DATOS INCOMPLETOS — VERIFICAR") : translateUi("ATENCIÓN — REVISAR ALERTAS")) : translateUi("SIN ALERTAS EN LOS UMBRALES DE REFERENCIA")}
                 </p>
               </div>
             </div>
@@ -432,19 +443,19 @@ export default function WeatherPreFlight({
                       : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
                   }`}
                 >
-                  {pill.ok ? '✓' : '⚠'} {pill.label}
+                  {pill.ok ? '✓' : '⚠'} {translateUi(pill.label)}
                 </span>
               ))}
             </div>
           </div>
 
           <div className="bg-[#090f1d] rounded-xl p-4 text-xs text-slate-300 space-y-2">
-            <p>{weather.weatherSource || 'Open-Meteo'} · {weather.weatherStale ? 'DATOS ANTERIORES — verificar' : 'Datos del modelo'} · hora local: {cur?.time || '—'} ({weather.timezone || '—'}). Kp {weather.kpSource || 'sin fuente'}: {weather.kpTime || 'no disponible'} {weather.kpStale ? '(registro anterior)' : ''}. Consulta: {weather.retrievedAt ? new Date(weather.retrievedAt).toLocaleString('es-MX',{timeZone:weather.timezone || 'UTC'}) : '—'}.</p>
-            <p className="text-xs text-slate-300">Contraste de condiciones actuales (mismo proveedor; no valida el pronóstico horario): {weather.weatherComparison?.status==='consistent'?'Sin discrepancias según umbrales orientativos':weather.weatherComparison?.status==='disagreement'?'Discrepancia: revisar viento y temperatura':weather.weatherComparison?.status==='fallback'?'Modelo GFS de respaldo; contraste no disponible':'Contraste no disponible'}. {Number.isFinite(weather.weatherComparison?.windDelta)?`Diferencia de viento: ${w(weather.weatherComparison.windDelta)} ${units.wind}. `:''}{Number.isFinite(weather.weatherComparison?.tempDelta)?`Diferencia térmica: ${fmt(weather.weatherComparison.tempDelta*(units.temp==='°F'?1.8:1))} ${units.temp}.`:''}</p>
-            <p>Umbrales orientativos del perfil y alertas generales, no límites certificados de aeronave. Comprueba el entorno real y el manual de tu equipo.</p>
-            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: presión, densidad y altitud</summary><p>AMSL es altitud sobre el nivel medio del mar; AGL es altura sobre el terreno. La presión de superficie corresponde a la elevación del modelo. La densidad se estima con presión, temperatura y humedad; la altitud de densidad es su equivalente en atmósfera estándar, no altura de vuelo. Aire menos denso puede reducir el margen de empuje.</p><p>Densidad: {fmt(weather.density,3)} kg/m³ · Altitud de presión: {fmt(weather.pressureAltM,0)} m.</p></details>
-            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: viento, visibilidad y lluvia</summary><p>La dirección indica de dónde sopla el viento. Las ráfagas son máximos breves; los niveles AGL son estimaciones del modelo y no representan turbulencia local. La probabilidad de lluvia no es intensidad ni porcentaje de tiempo. La visibilidad modelada no garantiza contacto visual con el dron.</p></details>
-            <details><summary className="text-cyan-300 cursor-pointer">Ayuda: punto de rocío, baterías y Kp</summary><p>Resta el punto de rocío a la temperatura del aire: una diferencia pequeña indica proximidad a saturación, no certeza de condensación. La temperatura ambiente no equivale a temperatura de batería. Kp mide actividad geomagnética planetaria, no precisión GNSS local.</p></details>
+            <p>{weather.weatherSource || 'Open-Meteo'} · {weather.weatherStale ? translateUi("DATOS ANTERIORES — verificar") : translateUi("Datos del modelo")} {translateUi("· hora local: ")}{cur?.time || '—'} ({weather.timezone || '—'}). Kp {weather.kpSource || translateUi("sin fuente")}: {weather.kpTime || translateUi("no disponible")} {weather.kpStale ? translateUi("(registro anterior)") : ''}{translateUi(". Consulta: ")}{weather.retrievedAt ? new Date(weather.retrievedAt).toLocaleString(locale,{timeZone:weather.timezone || 'UTC'}) : '—'}.</p>
+            <p className="text-xs text-slate-300">{translateUi("Contraste de condiciones actuales (mismo proveedor; no valida el pronóstico horario): ")}{weather.weatherComparison?.status==='consistent'?translateUi("Sin discrepancias según umbrales orientativos"):weather.weatherComparison?.status==='disagreement'?translateUi("Discrepancia: revisar viento y temperatura"):weather.weatherComparison?.status==='fallback'?translateUi("Modelo GFS de respaldo; contraste no disponible"):translateUi("Contraste no disponible")}. {Number.isFinite(weather.weatherComparison?.windDelta)?`Diferencia de viento: ${w(weather.weatherComparison.windDelta)} ${units.wind}. `:''}{Number.isFinite(weather.weatherComparison?.tempDelta)?`Diferencia térmica: ${fmt(weather.weatherComparison.tempDelta*(units.temp==='°F'?1.8:1))} ${units.temp}.`:''}</p>
+            <p>{translateUi("Umbrales orientativos del perfil y alertas generales, no límites certificados de aeronave. Comprueba el entorno real y el manual de tu equipo.")}</p>
+            <details><summary className="text-cyan-300 cursor-pointer">{translateUi("Ayuda: presión, densidad y altitud")}</summary><p>{translateUi("AMSL es altitud sobre el nivel medio del mar; AGL es altura sobre el terreno. La presión de superficie corresponde a la elevación del modelo. La densidad se estima con presión, temperatura y humedad; la altitud de densidad es su equivalente en atmósfera estándar, no altura de vuelo. Aire menos denso puede reducir el margen de empuje.")}</p><p>{translateUi("Densidad: ")}{fmt(weather.density,3)} {translateUi("kg/m³ · Altitud de presión: ")}{fmt(weather.pressureAltM,0)} m.</p></details>
+            <details><summary className="text-cyan-300 cursor-pointer">{translateUi("Ayuda: viento, visibilidad y lluvia")}</summary><p>{translateUi("La dirección indica de dónde sopla el viento. Las ráfagas son máximos breves; los niveles AGL son estimaciones del modelo y no representan turbulencia local. La probabilidad de lluvia no es intensidad ni porcentaje de tiempo. La visibilidad modelada no garantiza contacto visual con el dron.")}</p></details>
+            <details><summary className="text-cyan-300 cursor-pointer">{translateUi("Ayuda: punto de rocío, baterías y Kp")}</summary><p>{translateUi("Resta el punto de rocío a la temperatura del aire: una diferencia pequeña indica proximidad a saturación, no certeza de condensación. La temperatura ambiente no equivale a temperatura de batería. Kp mide actividad geomagnética planetaria, no precisión GNSS local.")}</p></details>
             <p><a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a className="underline" href="https://www.swpc.noaa.gov/" target="_blank" rel="noreferrer">NOAA SWPC</a> · <a className="underline" href="https://kp.gfz.de/en/" target="_blank" rel="noreferrer">GFZ Potsdam</a></p>
           </div>
           {/* GRID PRINCIPAL */}
@@ -456,56 +467,55 @@ export default function WeatherPreFlight({
                   <span className="text-2xl">{WEATHER_CODES[cur?.weather_code]?.icon || '—'}</span>
                   <div>
                     <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#00ff88] text-[#050811]">
-                      Clima Actual
-                    </span>
+                      {translateUi("Clima Actual")}</span>
                     <h3 className="text-base font-bold text-white mt-1">
-                      {WEATHER_CODES[cur?.weather_code]?.label || 'Condición no disponible'}
+                      {translateUi(WEATHER_CODES[cur?.weather_code]?.label || "Condición no disponible")}
                     </h3>
                   </div>
                 </div>
                 <div className="text-right">
                   <span className="text-3xl font-black text-[#00ff88]">{temperature(temp)}{units.temp}</span>
-                  <p className="text-xs text-slate-400">Sensación {temperature(cur?.apparent_temperature)}{units.temp}</p>
+                  <p className="text-xs text-slate-400">{translateUi("Sensación ")}{temperature(cur?.apparent_temperature)}{units.temp}</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Velocidad del viento</span>
+                  <span className="text-slate-400">{translateUi("Velocidad del viento")}</span>
                   <span className={`font-mono font-bold ${getWindColor(windSpeed,aircraft.wind)}`}>
-                    {w(windSpeed)} {units.wind} {getWindCardinal(n(cur?.wind_direction_10m))} ({cur?.wind_direction_10m}°)
+                    {w(windSpeed)} {units.wind} {translateUi(getWindCardinal(n(cur?.wind_direction_10m)))} ({cur?.wind_direction_10m}°)
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Ráfagas de viento</span>
+                  <span className="text-slate-400">{translateUi("Ráfagas de viento")}</span>
                   <span className={`font-mono font-bold ${getWindColor(gusts,aircraft.gust,11)}`}>{w(gusts)} {units.wind}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Visibilidad</span>
+                  <span className="text-slate-400">{translateUi("Visibilidad")}</span>
                   <span className="font-mono font-semibold text-[#00ff88]">{visibilityKm} km</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Precipitación</span>
+                  <span className="text-slate-400">{translateUi("Precipitación")}</span>
                   <span className="font-mono font-semibold text-slate-200">{fmt(precip)} mm</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Punto de rocío</span>
+                  <span className="text-slate-400">{translateUi("Punto de rocío")}</span>
                   <span className={`font-mono font-semibold ${dewSpread <= 2.5 ? 'text-rose-400' : 'text-slate-200'}`}>
-                    {temperature(dewPoint)}{units.temp} {dewSpread <= 2.5 ? '(Riesgo lente)' : ''}
+                    {temperature(dewPoint)}{units.temp} {dewSpread <= 2.5 ? translateUi("(Riesgo lente)") : ''}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Humedad / Nubosidad</span>
+                  <span className="text-slate-400">{translateUi("Humedad / Nubosidad")}</span>
                   <span className="font-mono text-slate-200">{cur?.relative_humidity_2m}% / {cur?.cloud_cover}%</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Presión de superficie</span>
+                  <span className="text-slate-400">{translateUi("Presión de superficie")}</span>
                   <span className="font-mono text-slate-200">{cur?.surface_pressure} hPa</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-white/5">
-                  <span className="text-slate-400">Riesgo de batería LiPo</span>
+                  <span className="text-slate-400">{translateUi("Riesgo de batería LiPo")}</span>
                   <span className={`font-semibold ${checks.battery ? 'text-[#00ff88]' : 'text-amber-400'}`}>
-                    {!Number.isFinite(temp) ? 'Sin datos' : temp < 10 ? 'Revisar límites en frío' : temp > 38 ? 'Revisar límites térmicos' : 'Sin alerta orientativa'}
+                    {!Number.isFinite(temp) ? translateUi("Sin datos") : temp < 10 ? translateUi("Revisar límites en frío") : temp > 38 ? translateUi("Revisar límites térmicos") : translateUi("Sin alerta orientativa")}
                   </span>
                 </div>
               </div>
@@ -515,27 +525,26 @@ export default function WeatherPreFlight({
             <div className="space-y-4">
               <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-4">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#00ff88] text-[#050811]">
-                  GNSS / Propulsión
-                </span>
+                  {translateUi("GNSS / Propulsión")}</span>
                 <div className="mt-3 space-y-2 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Elevación Terreno</span>
+                    <span className="text-slate-400">{translateUi("Elevación Terreno")}</span>
                     <span className="font-mono text-white font-semibold">{altitude(weather.elevationM)} {units.alt} AMSL</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Altitud de densidad</span>
+                    <span className="text-slate-400">{translateUi("Altitud de densidad")}</span>
                     <span className={`font-mono font-bold ${!Number.isFinite(densityAltFt) || densityAltFt >= 8000 ? 'text-amber-400' : 'text-[#00ff88]'}`}>
                       {altitude(weather.densityAltM)} {units.alt}
                     </span>
                   </div>
-                  <div className="flex justify-between gap-2"><span className="text-slate-400">Densidad relativa ISA (nivel del mar)</span><span>{fmt(relativeDensity)}%</span></div>
-                  <div className="flex justify-between gap-2"><span className="text-slate-400">Altitud de densidad menos terreno</span><span>{altitude(densityDifference)} {units.alt}</span></div>
-                  <div className="flex justify-between gap-2"><span className="text-slate-400">Exceso de ráfaga sobre viento</span><span>{w(gusts-windSpeed)} {units.wind}</span></div>
-                  <p className="text-slate-400">La densidad relativa no equivale a una pérdida proporcional de empuje o autonomía.</p>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">{translateUi("Densidad relativa ISA (nivel del mar)")}</span><span>{fmt(relativeDensity)}%</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">{translateUi("Altitud de densidad menos terreno")}</span><span>{altitude(densityDifference)} {units.alt}</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-400">{translateUi("Exceso de ráfaga sobre viento")}</span><span>{w(gusts-windSpeed)} {units.wind}</span></div>
+                  <p className="text-slate-400">{translateUi("La densidad relativa no equivale a una pérdida proporcional de empuje o autonomía.")}</p>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Actividad geomagnética Kp</span>
+                    <span className="text-slate-400">{translateUi("Actividad geomagnética Kp")}</span>
                     <span className={`font-mono font-bold ${!Number.isFinite(kpIndex) || weather.kpStale ? 'text-amber-400' : kpIndex >= 5 ? 'text-rose-400' : 'text-[#00ff88]'}`}>
-                      Kp {fmt(kpIndex)} · {weather.kpStale ? 'Anterior' : Number.isFinite(kpIndex) ? (kpIndex >= 5 ? 'Elevado' : 'Bajo 5') : 'No disponible'}
+                      Kp {fmt(kpIndex)} · {weather.kpStale ? translateUi("Anterior") : Number.isFinite(kpIndex) ? (kpIndex >= 5 ? translateUi("Elevado") : translateUi("Bajo 5")) : translateUi("No disponible")}
                     </span>
                   </div>
                 </div>
@@ -544,22 +553,21 @@ export default function WeatherPreFlight({
               {weather.today && (
                 <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-4">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-[#00ff88] text-[#050811]">
-                    Ventana de Vuelo Solar
-                  </span>
+                    {translateUi("Ventana de Vuelo Solar")}</span>
                   <div className="grid grid-cols-3 gap-2 mt-3 text-center">
                     <div className="bg-[#050811] p-2.5 rounded-xl border border-white/5">
                       <Sunrise className="w-4 h-4 text-[#00ff88] mx-auto mb-1" />
-                      <p className="text-[10px] text-slate-400 uppercase">Amanecer</p>
+                      <p className="text-[10px] text-slate-400 uppercase">{translateUi("Amanecer")}</p>
                       <p className="text-xs font-mono font-bold text-white">{weather.today.sunrise?.slice(11, 16)}</p>
                     </div>
                     <div className="bg-[#050811] p-2.5 rounded-xl border border-white/5">
                       <Sunset className="w-4 h-4 text-sky-400 mx-auto mb-1" />
-                      <p className="text-[10px] text-slate-400 uppercase">Atardecer</p>
+                      <p className="text-[10px] text-slate-400 uppercase">{translateUi("Atardecer")}</p>
                       <p className="text-xs font-mono font-bold text-white">{weather.today.sunset?.slice(11, 16)}</p>
                     </div>
                     <div className="bg-[#050811] p-2.5 rounded-xl border border-white/5">
                       <Sun className="w-4 h-4 text-[#00ff88] mx-auto mb-1" />
-                      <p className="text-[10px] text-slate-400 uppercase">UV Máx</p>
+                      <p className="text-[10px] text-slate-400 uppercase">{translateUi("UV Máx")}</p>
                       <p className="text-xs font-mono font-bold text-[#00ff88]">{weather.today.uvMax}</p>
                     </div>
                   </div>
@@ -569,29 +577,28 @@ export default function WeatherPreFlight({
           </div>
 
           <div className="bg-[#090f1d] border border-white/10 rounded-2xl p-4 space-y-4">
-            <div className="flex flex-wrap gap-3 items-center text-xs"><strong>Unidades</strong>{(['wind','temp','alt'] as const).map(k=><select key={k} aria-label={k} className="bg-[#050811] text-white border border-white/20 rounded p-2" value={units[k]} onChange={e=>{const u={...units,[k]:e.target.value};setUnits(u);try{localStorage.setItem('nebula-weather-units',JSON.stringify(u));}catch{}}}>{(k==='wind'?['m/s','km/h','mph','kt']:k==='temp'?['°C','°F']:['m','ft']).map(v=><option key={v}>{v}</option>)}</select>)}</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%, 280px),1fr))",gap:16,alignItems:"center",minWidth:0}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:12,minWidth:0}}><svg viewBox="0 0 120 120" width="120" height="120" style={{display:"block",width:"clamp(120px, 12vw, 160px)",height:"auto",maxWidth:"100%",flexShrink:0}} role="img" aria-label="Dirección de procedencia del viento"><circle cx="60" cy="60" r="40" fill="none" stroke="#64748b"/><g fill="#cbd5e1" fontSize="10" textAnchor="middle"><text x="60" y="12">N</text><text x="110" y="64">E</text><text x="60" y="116">S</text><text x="10" y="64">O</text></g>{Number.isFinite(n(cur?.wind_direction_10m))&&<g transform={`rotate(${cur.wind_direction_10m} 60 60)`}><path d="M60 22 L70 65 L60 57 L50 65 Z" fill="#00ff88"/></g>}</svg><div style={{minWidth:0,fontSize:13}}><p className="text-xs text-slate-400">Condiciones actuales · procedencia</p><strong>Viento desde {getWindCardinal(n(cur?.wind_direction_10m))}{Number.isFinite(n(cur?.wind_direction_10m)) ? ` (${Math.round(n(cur?.wind_direction_10m))}°)` : ""}</strong><p>{w(windSpeed)} {units.wind} · Ráfagas {w(gusts)} {units.wind}</p></div></div>
-            <div style={{minWidth:0,width:"100%",maxWidth:600,margin:"0 auto"}}><div className="mb-2"><CompactPicker label="Fecha del pronóstico" value={selectedDay||''} options={days.map(d=>({value:d,label:new Intl.DateTimeFormat('es-MX',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'))}))} onChange={setForecastDay}/></div><h3 className="font-bold">Evolución del viento · {units.wind}</h3><svg viewBox="0 0 340 160" width="340" height="160" style={{display:"block",width:"100%",height:"auto",maxHeight:220}} role="img" aria-label="Pronóstico de viento por altura">{[0,.5,1].map(f=><g key={f}><line x1="35" x2="330" y1={130-f*110} y2={130-f*110} stroke="#334155"/><text x="2" y={134-f*110} fontSize="9" fill="#cbd5e1">{w(ymax*f)}</text></g>)}{series.map(a=><g key={a.key}>{hours.map((h,i)=>i>0&&Number.isFinite(n(h[a.key]))&&Number.isFinite(n(hours[i-1][a.key]))?<line key={i} x1={35+(i-1)*295/Math.max(1,hours.length-1)} x2={35+i*295/Math.max(1,hours.length-1)} y1={130-n(hours[i-1][a.key])/ymax*110} y2={130-n(h[a.key])/ymax*110} stroke={a.color} strokeWidth="2"/>:null)}</g>)}{hours.map((h,i)=>i%3===0?<text key={i} x={35+i*295/Math.max(1,hours.length-1)} y="150" fill="#cbd5e1" fontSize="9">{h.time}</text>:null)}</svg><div className="flex flex-wrap gap-3 text-xs">{series.map(a=><span key={a.key} style={{color:a.color}}>{a.label}</span>)}</div></div></div>
-            <h3 className="font-bold">Horas meteorológicas candidatas</h3><p className="text-xs text-slate-300">{favorable.length?favorable.map(h=>h.time).join(' · '):'Sin horas que cumplan los criterios o datos insuficientes.'} Horas locales de inicio, no autorización de vuelo. Criterios: luz solar, viento a 10/80/120 m inferior a {w(aircraft.wind)} {units.wind}, ráfagas inferiores a {w(aircraft.gust)} {units.wind}, lluvia ≤{aircraft.rain}%. Verifica el resto de riesgos y el entorno.</p>
+            <div className="flex flex-wrap gap-3 items-center text-xs"><strong>{translateUi("Unidades")}</strong>{(['wind','temp','alt'] as const).map(k=><select key={k} aria-label={k} className="bg-[#050811] text-white border border-white/20 rounded p-2" value={units[k]} onChange={e=>{const u={...units,[k]:e.target.value};setUnits(u);try{localStorage.setItem('nebula-weather-units',JSON.stringify(u));}catch{}}}>{(k==='wind'?['m/s','km/h','mph','kt']:k==='temp'?['°C','°F']:['m','ft']).map(v=><option key={v}>{v}</option>)}</select>)}</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%, 280px),1fr))",gap:16,alignItems:"center",minWidth:0}}><div style={{display:"flex",alignItems:"center",justifyContent:"center",flexWrap:"wrap",gap:12,minWidth:0}}><svg viewBox="0 0 120 120" width="120" height="120" style={{display:"block",width:"clamp(120px, 12vw, 160px)",height:"auto",maxWidth:"100%",flexShrink:0}} role="img" aria-label={translateUi("Dirección de procedencia del viento")}><circle cx="60" cy="60" r="40" fill="none" stroke="#64748b"/><g fill="#cbd5e1" fontSize="10" textAnchor="middle"><text x="60" y="12">N</text><text x="110" y="64">E</text><text x="60" y="116">S</text><text x="10" y="64">{translateUi("O")}</text></g>{Number.isFinite(n(cur?.wind_direction_10m))&&<g transform={`rotate(${cur.wind_direction_10m} 60 60)`}><path d="M60 22 L70 65 L60 57 L50 65 Z" fill="#00ff88"/></g>}</svg><div style={{minWidth:0,fontSize:13}}><p className="text-xs text-slate-400">{translateUi("Condiciones actuales · procedencia")}</p><strong>{translateUi("Viento desde ")}{translateUi(getWindCardinal(n(cur?.wind_direction_10m)))}{Number.isFinite(n(cur?.wind_direction_10m)) ? ` (${Math.round(n(cur?.wind_direction_10m))}°)` : ""}</strong><p>{w(windSpeed)} {units.wind} {translateUi("· Ráfagas ")}{w(gusts)} {units.wind}</p></div></div>
+            <div style={{minWidth:0,width:"100%",maxWidth:600,margin:"0 auto"}}><div className="mb-2"><CompactPicker label={translateUi("Fecha del pronóstico")} value={selectedDay||''} options={days.map(d=>({value:d,label:new Intl.DateTimeFormat(locale,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'))}))} onChange={setForecastDay}/></div><h3 className="font-bold">{translateUi("Evolución del viento · ")}{units.wind}</h3><svg viewBox="0 0 340 160" width="340" height="160" style={{display:"block",width:"100%",height:"auto",maxHeight:220}} role="img" aria-label={translateUi("Pronóstico de viento por altura")}>{[0,.5,1].map(f=><g key={f}><line x1="35" x2="330" y1={130-f*110} y2={130-f*110} stroke="#334155"/><text x="2" y={134-f*110} fontSize="9" fill="#cbd5e1">{w(ymax*f)}</text></g>)}{series.map(a=><g key={a.key}>{hours.map((h,i)=>i>0&&Number.isFinite(n(h[a.key]))&&Number.isFinite(n(hours[i-1][a.key]))?<line key={i} x1={35+(i-1)*295/Math.max(1,hours.length-1)} x2={35+i*295/Math.max(1,hours.length-1)} y1={130-n(hours[i-1][a.key])/ymax*110} y2={130-n(h[a.key])/ymax*110} stroke={a.color} strokeWidth="2"/>:null)}</g>)}{hours.map((h,i)=>i%3===0?<text key={i} x={35+i*295/Math.max(1,hours.length-1)} y="150" fill="#cbd5e1" fontSize="9">{h.time}</text>:null)}</svg><div className="flex flex-wrap gap-3 text-xs">{series.map(a=><span key={a.key} style={{color:a.color}}>{translateUi(a.label)}</span>)}</div></div></div>
+            <h3 className="font-bold">{translateUi("Horas meteorológicas candidatas")}</h3><p className="text-xs text-slate-300">{favorable.length?favorable.map(h=>h.time).join(' · '):translateUi("Sin horas que cumplan los criterios o datos insuficientes.")} {translateUi("Horas locales de inicio, no autorización de vuelo. Criterios: luz solar, viento a 10/80/120 m inferior a ")}{w(aircraft.wind)} {units.wind}{translateUi(", ráfagas inferiores a ")}{w(aircraft.gust)} {units.wind}{translateUi(", lluvia ≤")}{aircraft.rain}{translateUi("%. Verifica el resto de riesgos y el entorno.")}</p>
           </div>
           {/* WIND AT ALTITUDE FORECAST */}
           <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-3 sm:p-5 overflow-x-auto">
             <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
               <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#00ff88] text-[#050811]">
-                Viento por altura (AGL)
-              </span>
-              <span className="text-[11px] text-slate-400">Velocidades en {units.wind} • Alturas sobre el suelo</span>
+                {translateUi("Viento por altura (AGL)")}</span>
+              <span className="text-[11px] text-slate-400">{translateUi("Velocidades en ")}{units.wind} {translateUi("• Alturas sobre el suelo")}</span>
             </div>
 
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400 uppercase">
-                  <th className="py-2 px-2 sticky left-0 bg-[#090f1d] z-10">Hora</th>
+                  <th className="py-2 px-2 sticky left-0 bg-[#090f1d] z-10">{translateUi("Hora")}</th>
                   <th className="py-2 px-2">10m</th>
                   <th className="py-2 px-2">80m</th>
                   <th className="py-2 px-2">120m</th>
-                  <th className="py-2 px-2">Ráfagas</th>
-                  <th className="py-2 px-2">Lluvia %</th>
+                  <th className="py-2 px-2">{translateUi("Ráfagas")}</th>
+                  <th className="py-2 px-2">{translateUi("Lluvia %")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5 font-mono">
@@ -612,23 +619,22 @@ export default function WeatherPreFlight({
           {/* PRONÓSTICO DE 5 DÍAS */}
           <div className="bg-[#090f1d]/95 border border-white/10 rounded-2xl p-3 sm:p-5 overflow-x-auto">
             <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded bg-[#00ff88] text-[#050811]">
-              Pronóstico de 5 Días
-            </span>
+              {translateUi("Pronóstico de 5 Días")}</span>
             <table className="w-full text-left border-collapse text-xs mt-3">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400 uppercase">
-                  <th className="py-2 px-2 sticky left-0 bg-[#090f1d] z-10">Día</th>
-                  <th className="py-2 px-2">Condición</th>
-                  <th className="py-2 px-2">Temp Min / Máx</th>
-                  <th className="py-2 px-2">Viento Máx</th>
-                  <th className="py-2 px-2">Ráfagas</th>
-                  <th className="py-2 px-2">Lluvia %</th>
+                  <th className="py-2 px-2 sticky left-0 bg-[#090f1d] z-10">{translateUi("Día")}</th>
+                  <th className="py-2 px-2">{translateUi("Condición")}</th>
+                  <th className="py-2 px-2">{translateUi("Temp Min / Máx")}</th>
+                  <th className="py-2 px-2">{translateUi("Viento Máx")}</th>
+                  <th className="py-2 px-2">{translateUi("Ráfagas")}</th>
+                  <th className="py-2 px-2">{translateUi("Lluvia %")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
                 {weather.daily?.map((d: any) => {
                   const info = WEATHER_CODES[d.code] || { label: 'Sin clasificar', icon: '—' };
-                  const dayLabel = new Date(d.date + 'T12:00:00').toLocaleDateString('es-MX', {
+                  const dayLabel = new Date(d.date + 'T12:00:00').toLocaleDateString(locale, {
                     weekday: 'short',
                     day: 'numeric',
                     month: 'short',
@@ -636,7 +642,7 @@ export default function WeatherPreFlight({
                   return (
                     <tr key={d.date} className="hover:bg-[#00ff88]/[0.04]">
                       <td className="py-2.5 px-2 font-semibold text-white capitalize sticky left-0 bg-[#090f1d] z-10 whitespace-nowrap">{dayLabel}</td>
-                      <td className="py-2.5 px-2 text-slate-300">{info.icon} {info.label}</td>
+                      <td className="py-2.5 px-2 text-slate-300">{info.icon} {translateUi(info.label)}</td>
                       <td className="py-2.5 px-2 font-mono text-slate-200">
                         {temperature(d.tempMin)}° / {temperature(d.tempMax)}{units.temp}
                       </td>

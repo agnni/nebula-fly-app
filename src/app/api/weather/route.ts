@@ -6,9 +6,30 @@ const weatherCache = new Map<string,Meteo>();
 let kpCache: Kp | null = null;
 let kpPending: Promise<Kp|null> | null = null;
 let kpChecked = 0;
+class WeatherFailure extends Error {
+  constructor(readonly reason: 'upstream-http' | 'invalid-data' | 'stale-data' | 'forecast-unavailable', readonly status?: number) {
+    super(reason);
+  }
+}
+
+function weatherDiagnostic(error: unknown) {
+  if (error instanceof WeatherFailure) return { reason: error.reason, status: error.status };
+  if (error instanceof SyntaxError) return { reason: 'invalid-json' };
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) {
+    return { reason: 'timeout' };
+  }
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined;
+  const safeCode = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : undefined;
+  return {
+    reason: error instanceof TypeError && safeCode ? 'network' : 'unexpected',
+    code: safeCode,
+  };
+}
+
 async function json(url:string, timeout=4500) {
   const res = await fetch(url,{signal:AbortSignal.timeout(timeout),cache:'no-store'});
-  if (!res.ok) throw new Error(`Upstream ${res.status}`);
+  if (!res.ok) throw new WeatherFailure('upstream-http', res.status);
   return res.json();
 }
 function latestKp(rows:unknown[], source:string):Kp|null {
@@ -27,7 +48,15 @@ async function loadKp():Promise<Kp|null> {
   if(kpPending) return kpPending;
   kpPending=(async()=>{
     const candidates:Kp[]=[];
-    const probe=async(source:string,run:()=>Promise<Kp|null>)=>{try{const result=await run();if(result)candidates.push(result);else console.warn('[weather Kp]',source,'no valid record');}catch(e){console.warn('[weather Kp]',source,e instanceof Error?e.message:'request failed');}};
+    const probe = async (source: string, run: () => Promise<Kp | null>) => {
+      try {
+        const result = await run();
+        if (result) candidates.push(result);
+        else console.warn('[weather Kp]', source, { reason: 'invalid-data' });
+      } catch (error) {
+        console.warn('[weather Kp]', source, weatherDiagnostic(error));
+      }
+    };
     await Promise.all([
       probe('NOAA SWPC',async()=>{const rows=await json('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json');return Array.isArray(rows)?latestKp(rows,'NOAA SWPC'):null;}),
       probe('NOAA SWPC estimated',async()=>{const rows=await json('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json');return Array.isArray(rows)?latestKp(rows.map(r=>[r.time_tag,r.kp_index]),'NOAA SWPC estimated'):null;}),
@@ -35,7 +64,7 @@ async function loadKp():Promise<Kp|null> {
         const end=new Date(),start=new Date(end.getTime()-48*3600000);
         const u=new URL('https://kp.gfz.de/app/json/');
         u.searchParams.set('start',start.toISOString().slice(0,19)+'Z');u.searchParams.set('end',end.toISOString().slice(0,19)+'Z');u.searchParams.set('index','Kp');u.searchParams.set('status','all');
-        const d=await json(u.toString());return Array.isArray(d.datetime)&&Array.isArray(d.Kp)?latestKp(d.datetime.map((t:string,i:number)=>[t,d.Kp[i]]),'GFZ Potsdam'):null;
+        const d=await json(u.toString());return Array.isArray(d?.datetime)&&Array.isArray(d.Kp)?latestKp(d.datetime.map((t:string,i:number)=>[t,d.Kp[i]]),'GFZ Potsdam'):null;
       })
     ]);
     const result=candidates.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time))[0] || null;
@@ -59,11 +88,14 @@ async function loadWeatherUnshared(url:URL):Promise<Meteo> {
     try {
       const u=new URL(key);if(model)u.searchParams.set('models',model);
       const data=await json(u.toString(),6000);
-      if(typeof data.current?.time!=='string'||!Number.isFinite(data.current.temperature_2m)||!Number.isFinite(data.current.wind_speed_10m)||!Array.isArray(data.hourly?.time)||!Array.isArray(data.daily?.time)) throw new Error('Incomplete weather');
+      if(typeof data?.current?.time!=='string'||!Number.isFinite(data.current.temperature_2m)||!Number.isFinite(data.current.wind_speed_10m)||!Array.isArray(data.hourly?.time)||!Array.isArray(data.daily?.time)) throw new WeatherFailure('invalid-data');
       const stamp=Date.parse(data.current.time+'Z')-Number(data.utc_offset_seconds)*1000;
-      if(!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>2*3600000) throw new Error('Outdated weather');
+      if(!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>2*3600000) throw new WeatherFailure('stale-data');
       return {data,source:model?'Open-Meteo / GFS':'Open-Meteo / automático',retrievedAt:new Date().toISOString(),stale:false};
-    }catch{return null;}
+    } catch (error) {
+      console.warn('[weather forecast]', model || 'automatic', weatherDiagnostic(error));
+      return null;
+    }
   };
   const [primary, secondary]=await Promise.all([probe(''),probe('gfs_seamless')]);
   const result=primary||secondary;
@@ -78,7 +110,7 @@ async function loadWeatherUnshared(url:URL):Promise<Meteo> {
     weatherCache.set(key,result);return result;
   }
   if(cached&&Date.now()-Date.parse(cached.retrievedAt)<6*3600000)return {...cached,stale:true};
-  throw new Error('Weather unavailable');
+  throw new WeatherFailure('forecast-unavailable');
 }
 
 export async function GET(request: NextRequest) {
@@ -96,20 +128,32 @@ export async function GET(request: NextRequest) {
         `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.trim())}&count=6&language=es&format=json`,
         { next: { revalidate: 600 }, signal: AbortSignal.timeout(8000) }
       );
-      if (!geoRes.ok) return NextResponse.json({ results: [], error: 'Geocodificacion no disponible' }, { status: 502 });
-      const geoData = await geoRes.json();
-      const results = (geoData.results || []).map((item: any) => ({
-        id: item.id,
-        name: item.name,
-        admin1: item.admin1 || '',
-        country: item.country || '',
-        latitude: item.latitude,
-        longitude: item.longitude,
-        elevation: Math.round(item.elevation || 0),
-      }));
+      if (!geoRes.ok) throw new WeatherFailure('upstream-http', geoRes.status);
+      const geoData: unknown = await geoRes.json();
+      if (!geoData || typeof geoData !== 'object' || ('results' in geoData && !Array.isArray(geoData.results))) {
+        throw new WeatherFailure('invalid-data');
+      }
+      const rows: unknown[] = 'results' in geoData && Array.isArray(geoData.results) ? geoData.results : [];
+      const results = rows.map(item => {
+        if (!item || typeof item !== 'object') throw new WeatherFailure('invalid-data');
+        const { id, name, admin1, country, latitude, longitude, elevation } = item as Record<string, unknown>;
+        if (typeof id !== 'number' || typeof name !== 'string'
+          || typeof latitude !== 'number' || !Number.isFinite(latitude)
+          || typeof longitude !== 'number' || !Number.isFinite(longitude)) {
+          throw new WeatherFailure('invalid-data');
+        }
+        return {
+          id, name, latitude, longitude,
+          admin1: typeof admin1 === 'string' ? admin1 : '',
+          country: typeof country === 'string' ? country : '',
+          elevation: typeof elevation === 'number' && Number.isFinite(elevation) ? Math.round(elevation) : 0,
+        };
+      });
       return NextResponse.json({ results });
-    } catch {
-      return NextResponse.json({ results: [] });
+    } catch (error) {
+      console.warn('[weather geocoding]', weatherDiagnostic(error));
+      const status = error instanceof WeatherFailure || error instanceof SyntaxError ? 502 : 503;
+      return NextResponse.json({ results: [], error: 'Geocodificación no disponible' }, { status });
     }
   }
 
@@ -202,8 +246,8 @@ export async function GET(request: NextRequest) {
       hourly: hourlyForecast,
       daily: dailyForecast,
     });
-  } catch (error: any) {
-    console.error('Weather API Error:', error);
+  } catch (error) {
+    console.error('[weather route]', weatherDiagnostic(error));
     return NextResponse.json(
       { error: 'No se pudieron obtener datos meteorológicos. Intenta nuevamente.' },
       { status: 503 }

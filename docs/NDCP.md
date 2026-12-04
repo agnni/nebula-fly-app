@@ -14,4 +14,4 @@ Author: Geovanni Lima | 2026-12-03
 Every new session reads AGENTS.md, HANDOFF.md, PROJECT_STATE.md and this document, then checks live Git state. Handoff records base SHA, latest task, evidence, pending work and exact next action. Public docs contain no secrets or actionable vulnerability details. Keep sensitive operational records privately. Update after each milestone, not just at chat end.
 
 ## Authorship
-Original source: Copyright (c) 2026 Geovanni Lima; SPDX-License-Identifier: MIT. Preserve third-party notices; branding excluded. Cryptographic Git signing is pending configuration; never describe unsigned commits as signed.
+Original source: Copyright (c) 2026 Geovanni Lima. SPDX-License-Identifier: MIT. Preserve third-party notices and branding exclusions. Use the owner's configured signing identity and verify the commit and tag individually.

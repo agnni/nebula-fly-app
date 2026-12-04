@@ -1,6 +1,7 @@
 
 'use client';
 
+import { useLanguage } from './LanguageProvider';
 import { Cpu, Radio, Eye, Navigation, Zap, Wrench, Gamepad2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -57,6 +58,7 @@ function errorMessage(error: unknown): string {
 }
 
 export default function AcademyAdmin() {
+  const { translateUi, formatUi } = useLanguage();
   const [resources, setResources] =
     useState<AcademyResource[]>([]);
 
@@ -170,7 +172,7 @@ export default function AcademyAdmin() {
       }
 
       setEditorOpen(false);
-      setNotice('Recurso guardado correctamente.');
+      setNotice(translateUi("Recurso guardado correctamente."));
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -183,7 +185,7 @@ export default function AcademyAdmin() {
     if (saving) return;
 
     const confirmed = window.confirm(
-      `¿Eliminar definitivamente "${resource.title}"?`
+      formatUi('¿Eliminar definitivamente "{0}"?', resource.title)
     );
 
     if (!confirmed) return;
@@ -194,7 +196,7 @@ export default function AcademyAdmin() {
 
     try {
       await deleteAcademyResource(resource.id);
-      setNotice('Recurso eliminado correctamente.');
+      setNotice(translateUi("Recurso eliminado correctamente."));
       await reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -236,11 +238,9 @@ export default function AcademyAdmin() {
             Nebula Admin V2
           </p>
           <h2 className="mt-2 text-2xl font-bold">
-            Academia
-          </h2>
+            {translateUi("Academia")}</h2>
           <p className="mt-1 text-sm text-slate-400">
-            Gestiona configuradores y simuladores FPV.
-          </p>
+            {translateUi("Gestiona configuradores y simuladores FPV.")}</p>
         </div>
 
         <button
@@ -249,8 +249,7 @@ export default function AcademyAdmin() {
           disabled={saving || loading || editorOpen}
           className="rounded-xl bg-[#00FF88] px-5 py-3 text-sm font-bold text-black transition hover:bg-[#33ffaa] disabled:opacity-40"
         >
-          + Nuevo recurso
-        </button>
+          {translateUi("+ Nuevo recurso")}</button>
       </header>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -261,10 +260,10 @@ export default function AcademyAdmin() {
           ['Publicados', published],
         ].map(([label, value]) => (
           <div
-            key={label}
+            key={translateUi(String(label))}
             className="rounded-2xl border border-white/10 bg-[#091124] p-4"
           >
-            <p className="text-xs text-slate-400">{label}</p>
+            <p className="text-xs text-slate-400">{translateUi(String(label))}</p>
             <p className="mt-2 text-2xl font-bold text-[#00FF88]">
               {value}
             </p>
@@ -274,13 +273,13 @@ export default function AcademyAdmin() {
 
       {error && (
         <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-          {error}
+          {translateUi(error)}
         </div>
       )}
 
       {notice && (
         <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-          {notice}
+          {translateUi(notice)}
         </div>
       )}
 
@@ -290,13 +289,13 @@ export default function AcademyAdmin() {
           className="space-y-5 rounded-2xl border border-[#00FF88]/20 bg-[#091124] p-5"
         >
           <h3 className="text-lg font-bold">
-            {editingId ? 'Editar recurso' : 'Nuevo recurso'}
+            {editingId ? translateUi("Editar recurso") : translateUi("Nuevo recurso")}
           </h3>
 
           <fieldset disabled={saving} className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-2 text-sm">
-                <span>Tipo de recurso</span>
+                <span>{translateUi("Tipo de recurso")}</span>
                 <select
                   className={inputClass}
                   value={form.resource_type}
@@ -304,13 +303,13 @@ export default function AcademyAdmin() {
                     change('resource_type', e.target.value as AcademyResourceType)
                   }
                 >
-                  <option value="configurator">Configurador</option>
-                  <option value="simulator">Simulador</option>
+                  <option value="configurator">{translateUi("Configurador")}</option>
+                  <option value="simulator">{translateUi("Simulador")}</option>
                 </select>
               </label>
 
               <label className="space-y-2 text-sm">
-                <span>Nombre</span>
+                <span>{translateUi("Nombre")}</span>
                 <input
                   required
                   maxLength={150}
@@ -337,7 +336,7 @@ export default function AcademyAdmin() {
                 ['badge', 'Etiqueta'],
               ] as const).map(([key, label]) => (
                 <label key={key} className="space-y-2 text-sm">
-                  <span>{label}</span>
+                  <span>{translateUi(String(label))}</span>
                   <input
                     className={inputClass}
                     value={form[key]}
@@ -346,7 +345,7 @@ export default function AcademyAdmin() {
                   />
                 </label>
               ))}
-              <label className="space-y-2 text-sm"><span>Color de acento</span>
+              <label className="space-y-2 text-sm"><span>{translateUi("Color de acento")}</span>
                 <select className={inputClass} value={form.accent_color} onChange={e => change('accent_color', e.target.value)}>
                   {Array.from(new Set([form.accent_color, 'emerald', 'amber', 'red', 'cyan', 'violet', 'rose', 'sky', 'indigo', 'yellow'])).map(color => <option key={color} value={color}>{color}</option>)}
                 </select>
@@ -354,17 +353,17 @@ export default function AcademyAdmin() {
             </div>
 
             {form.resource_type === 'configurator' && <div className="space-y-4 rounded-xl border border-[#00FF88]/20 bg-[#091124] p-4">
-              <h4 className="font-bold text-white">Personalización visual</h4>
-              <label className="block space-y-2 text-sm"><span>Distintivo técnico</span><input className={inputClass} maxLength={40} value={form.short_code} onChange={e => change('short_code', e.target.value)} placeholder="BF 4.5+" /></label>
+              <h4 className="font-bold text-white">{translateUi("Personalización visual")}</h4>
+              <label className="block space-y-2 text-sm"><span>{translateUi("Distintivo técnico")}</span><input className={inputClass} maxLength={40} value={form.short_code} onChange={e => change('short_code', e.target.value)} placeholder="BF 4.5+" /></label>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {([{id:'fc',label:'Firmware',Icon:Cpu},{id:'radio',label:'Radio',Icon:Radio},{id:'vtx',label:'Video',Icon:Eye},{id:'gps',label:'GPS',Icon:Navigation},{id:'esc',label:'ESC',Icon:Zap},{id:'tool',label:'Herramienta',Icon:Wrench},{id:'sim',label:'Simulador',Icon:Gamepad2},{id:'none',label:'Sin icono',Icon:null}]).map(({id,label,Icon}) => <button key={id} type="button" aria-pressed={form.icon_type === id} onClick={() => change('icon_type',id)} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs ${form.icon_type === id ? 'border-[#00FF88] bg-[#00FF88]/10 text-[#00FF88]' : 'border-white/10 text-slate-300'}`}>{Icon && <Icon className="h-5 w-5" />}{label}</button>)}
+                {([{id:'fc',label:'Firmware',Icon:Cpu},{id:'radio',label:'Radio',Icon:Radio},{id:'vtx',label:'Video',Icon:Eye},{id:'gps',label:'GPS',Icon:Navigation},{id:'esc',label:'ESC',Icon:Zap},{id:'tool',label:'Herramienta',Icon:Wrench},{id:'sim',label:'Simulador',Icon:Gamepad2},{id:'none',label:'Sin icono',Icon:null}]).map(({id,label,Icon}) => <button key={id} type="button" aria-pressed={form.icon_type === id} onClick={() => change('icon_type',id)} className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs ${form.icon_type === id ? 'border-[#00FF88] bg-[#00FF88]/10 text-[#00FF88]' : 'border-white/10 text-slate-300'}`}>{Icon && <Icon className="h-5 w-5" />}{translateUi(String(label))}</button>)}
               </div>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-[#00FF88]" checked={form.show_technical} onChange={e => change('show_technical',e.target.checked)} />Mostrar distintivo técnico sobre la portada</label>
-              {form.show_technical && <div className="rounded-xl bg-black/30 p-3 font-mono text-sm font-bold text-white">Vista previa: {form.short_code || '(sin texto)'}</div>}
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="accent-[#00FF88]" checked={form.show_technical} onChange={e => change('show_technical',e.target.checked)} />{translateUi("Mostrar distintivo técnico sobre la portada")}</label>
+              {form.show_technical && <div className="rounded-xl bg-black/30 p-3 font-mono text-sm font-bold text-white">{translateUi("Vista previa: ")}{form.short_code || translateUi("(sin texto)")}</div>}
             </div>}
 
             <label className="block space-y-2 text-sm">
-              <span>Descripción</span>
+              <span>{translateUi("Descripción")}</span>
               <textarea
                 rows={4}
                 className={inputClass}
@@ -376,7 +375,7 @@ export default function AcademyAdmin() {
             </label>
 
             <label className="block space-y-2 text-sm">
-              <span>Enlace oficial</span>
+              <span>{translateUi("Enlace oficial")}</span>
               <input
                 required
                 type="url"
@@ -390,7 +389,7 @@ export default function AcademyAdmin() {
             </label>
 
             <label className="block space-y-2 text-sm">
-              <span>URL de portada — Cloudinary</span>
+              <span>{translateUi("URL de portada — Cloudinary")}</span>
               <input
                 type="url"
                 className={inputClass}
@@ -402,9 +401,7 @@ export default function AcademyAdmin() {
                 }}
               />
               <span className="block text-xs text-slate-400">
-                Utiliza una URL HTTPS directa a la imagen.
-                No se almacenarán archivos en Nebula.
-              </span>
+                {translateUi("Utiliza una URL HTTPS directa a la imagen. No se almacenarán archivos en Nebula.")}</span>
             </label>
 
             <div className="relative flex aspect-video max-w-md items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
@@ -413,7 +410,7 @@ export default function AcademyAdmin() {
               !previewError ? (
                 <img
                   src={form.cover_url}
-                  alt="Vista previa de portada"
+                  alt={translateUi("Vista previa de portada")}
                   referrerPolicy="no-referrer"
                   onError={() => setPreviewError(true)}
                   className="h-full w-full object-cover"
@@ -421,15 +418,15 @@ export default function AcademyAdmin() {
               ) : (
                 <p className="text-sm text-slate-500">
                   {previewError
-                    ? 'No se pudo cargar la imagen'
-                    : 'Sin portada personalizada'}
+                    ? translateUi("No se pudo cargar la imagen")
+                    : translateUi("Sin portada personalizada")}
                 </p>
               )}
             </div>
 
             <div className="grid items-center gap-4 md:grid-cols-2">
               <label className="space-y-2 text-sm">
-                <span>Orden de aparición</span>
+                <span>{translateUi("Orden de aparición")}</span>
                 <input
                   type="number"
                   min={0}
@@ -452,8 +449,7 @@ export default function AcademyAdmin() {
                   }
                   className="h-5 w-5 accent-[#00FF88]"
                 />
-                Publicar en Academia
-              </label>
+                {translateUi("Publicar en Academia")}</label>
             </div>
           </fieldset>
 
@@ -467,15 +463,14 @@ export default function AcademyAdmin() {
               }}
               className={buttonClass}
             >
-              Cancelar
-            </button>
+              {translateUi("Cancelar")}</button>
 
             <button
               type="submit"
               disabled={saving}
               className="rounded-xl bg-[#00FF88] px-5 py-2 text-sm font-bold text-black disabled:opacity-40"
             >
-              {saving ? 'Guardando...' : 'Guardar recurso'}
+              {saving ? translateUi("Guardando...") : translateUi("Guardar recurso")}
             </button>
           </div>
         </form>
@@ -497,7 +492,7 @@ export default function AcademyAdmin() {
                 : 'text-slate-400'
             }`}
           >
-            {label}
+            {translateUi(String(label))}
           </button>
         ))}
 
@@ -507,25 +502,22 @@ export default function AcademyAdmin() {
           disabled={loading || saving || editorOpen}
           className={buttonClass}
         >
-          Actualizar
-        </button>
+          {translateUi("Actualizar")}</button>
       </div>
 
       <input
         className={inputClass}
-        placeholder="Buscar recurso..."
+        placeholder={translateUi("Buscar recurso...")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
 
       {loading ? (
         <p className="py-8 text-center text-slate-400">
-          Cargando recursos...
-        </p>
+          {translateUi("Cargando recursos...")}</p>
       ) : visibleResources.length === 0 ? (
         <p className="py-8 text-center text-slate-400">
-          No hay recursos disponibles.
-        </p>
+          {translateUi("No hay recursos disponibles.")}</p>
       ) : (
         <div className="space-y-3">
           {visibleResources.map((resource) => (
@@ -554,11 +546,11 @@ export default function AcademyAdmin() {
                 <h4 className="font-bold">{resource.title}</h4>
                 <p className="mt-1 text-xs text-slate-400">
                   {resource.resource_type === 'configurator'
-                    ? 'Configurador'
-                    : 'Simulador'}
+                    ? translateUi("Configurador")
+                    : translateUi("Simulador")}
                   {' · '}
                   {resource.category}
-                  {' · Orden: '}
+                  {translateUi(" · Orden: ")}
                   {resource.sort_order}
                 </p>
 
@@ -567,7 +559,7 @@ export default function AcademyAdmin() {
                     ? 'text-emerald-400'
                     : 'text-amber-400'
                 }`}>
-                  {resource.is_published ? 'Publicado' : 'Oculto'}
+                  {resource.is_published ? translateUi("Publicado") : translateUi("Oculto")}
                 </span>
               </div>
 
@@ -578,8 +570,7 @@ export default function AcademyAdmin() {
                   onClick={() => openEdit(resource)}
                   className={buttonClass}
                 >
-                  Editar
-                </button>
+                  {translateUi("Editar")}</button>
 
                 <button
                   type="button"
@@ -587,8 +578,7 @@ export default function AcademyAdmin() {
                   onClick={() => void remove(resource)}
                   className={`${buttonClass} text-red-400`}
                 >
-                  Eliminar
-                </button>
+                  {translateUi("Eliminar")}</button>
               </div>
             </article>
           ))}

@@ -1,5 +1,5 @@
 # Nebula Fly
-Engineering, knowledge and flight tools for FPV pilots. Created by Geovanni Lima (AGNNI, @agnni.fpv). V2 is under consolidation.
+Engineering, knowledge and flight tools for FPV pilots. Created by Geovanni Lima (AGNNI, @agnni.fpv). Nebula Fly V2.0 RC1 is the candidate approved in LOCAL. See the [DEV validation inventory](docs/RC1_DEV_INVENTORY.md).
 
 ## Development
 Install dependencies with `npm ci`, configure environment variables privately, then `npm run dev`. Run `npm run lint`, `npx tsc --noEmit` and `npm run build` before approval. See [NDCP](docs/NDCP.md), [handoff](docs/HANDOFF.md) and [module registry](docs/MODULE_REGISTRY.md).

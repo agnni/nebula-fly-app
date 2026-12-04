@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import type { User as AuthUser } from '@supabase/supabase-js';
 import dynamic from 'next/dynamic';
 import { supabase } from './lib/supabase';
 import { useLanguage } from './components/LanguageProvider';
@@ -12,6 +13,7 @@ import WorkshopKnowledge from './components/WorkshopKnowledge';
 import WorkshopHub, { type WorkshopTab } from './components/WorkshopHub';
 import EngineeringLab from './components/EngineeringLab';
 import AcademyAdmin from './components/AcademyAdmin';
+import PilotAccountAdmin from './components/PilotAccountAdmin';
 import { getAcademyResources, isHttpsUrl, type AcademyResource } from './lib/academy';
 import { GraduationCap } from 'lucide-react';
 import {
@@ -32,7 +34,6 @@ import {
   X,
   ShieldCheck,
   Clock,
-  AlertCircle,
   Navigation,
   MessageSquare,
   Send,
@@ -49,7 +50,6 @@ import {
   Save,
   CloudSun,
   KeyRound,
-  UserCheck,
   Wrench,
   Gamepad2,
   Zap,
@@ -63,13 +63,18 @@ import {
   Star,
 } from 'lucide-react';
 
+function TacticalMapLoading() {
+  const { translateUi } = useLanguage();
+  return (
+    <div className="flex h-[470px] items-center justify-center rounded-2xl border border-sky-400/15 bg-[#091124] text-xs text-slate-400">
+      {translateUi('Cargando mapa táctico...')}
+    </div>
+  );
+}
+
 const SpotMap = dynamic(() => import('./components/SpotMap'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[470px] items-center justify-center rounded-2xl border border-sky-400/15 bg-[#091124] text-xs text-slate-400">
-      Cargando mapa táctico...
-    </div>
-  ),
+  loading: TacticalMapLoading,
 });
 
 const NEBULA_LOGO_URL =
@@ -94,12 +99,20 @@ type Pilot = {
   estilos_vuelo?: string;
   drone_principal: string;
   foto_url: string | null;
+  avatar_url?: string | null;
+  avatar?: string | null;
+  imagen_url?: string | null;
+  photo_url?: string | null;
   bio?: string | null;
   gear_setup?: string | null;
   instagram?: string | null;
+  instagram_url?: string | null;
   youtube?: string | null;
+  youtube_url?: string | null;
   tiktok?: string | null;
+  tiktok_url?: string | null;
   facebook?: string | null;
+  facebook_url?: string | null;
   website?: string | null;
 };
 
@@ -358,6 +371,7 @@ function CleanVideoCardPreview({
   title: string;
   compact?: boolean;
 }) {
+  const { translateUi } = useLanguage();
   const [playingYt, setPlayingYt] = useState(false);
 
   const ytMatch = url.match(
@@ -424,7 +438,7 @@ function CleanVideoCardPreview({
               : 'bg-[#00FF88]/20 text-[#00FF88]'
           }`}
         >
-          {isInstagram ? 'Instagram Reel' : 'Clip Externo / Drive'}
+          {isInstagram ? 'Instagram Reel' : translateUi("Clip Externo / Drive")}
         </span>
         <ExternalLink className="h-3.5 w-3.5 text-slate-400 transition group-hover:text-white" />
       </div>
@@ -436,7 +450,7 @@ function CleanVideoCardPreview({
         {!compact && (
           <>
             <p className="mt-2 line-clamp-1 max-w-[85%] text-xs font-bold text-slate-200">{title}</p>
-            <span className="mt-0.5 text-[11px] text-slate-400">Abrir video en reproductor</span>
+            <span className="mt-0.5 text-[11px] text-slate-400">{translateUi("Abrir video en reproductor")}</span>
           </>
         )}
       </div>
@@ -451,7 +465,8 @@ async function downloadPilotStoryPng(
   simPos: number,
   irlDone: number,
   simDone: number,
-  topTricks: string[]
+  topTricks: string[],
+  translateUi: (source: string) => string,
 ) {
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -482,12 +497,11 @@ async function downloadPilotStoryPng(
     }
   };
 
-  const pAny = pilot as any;
   const socialTags: string[] = [];
-  const igHandle = extractHandle(pAny.instagram_url || pAny.instagram);
-  const ytHandle = extractHandle(pAny.youtube_url || pAny.youtube);
-  const ttHandle = extractHandle(pAny.tiktok_url || pAny.tiktok);
-  const fbHandle = extractHandle(pAny.facebook_url || pAny.facebook);
+  const igHandle = extractHandle(pilot.instagram_url || pilot.instagram);
+  const ytHandle = extractHandle(pilot.youtube_url || pilot.youtube);
+  const ttHandle = extractHandle(pilot.tiktok_url || pilot.tiktok);
+  const fbHandle = extractHandle(pilot.facebook_url || pilot.facebook);
 
   if (igHandle) socialTags.push(`IG ${igHandle}`);
   if (ytHandle) socialTags.push(`YT ${ytHandle}`);
@@ -580,11 +594,11 @@ async function downloadPilotStoryPng(
 
   let avatarDrawn = false;
   const rawPhotoUrl =
-    pAny.foto_url ||
-    pAny.avatar_url ||
-    pAny.avatar ||
-    pAny.imagen_url ||
-    pAny.photo_url;
+    pilot.foto_url ||
+    pilot.avatar_url ||
+    pilot.avatar ||
+    pilot.imagen_url ||
+    pilot.photo_url;
 
   if (rawPhotoUrl) {
     try {
@@ -629,7 +643,7 @@ async function downloadPilotStoryPng(
     ctx.fill();
     ctx.fillStyle = '#040812';
     ctx.font = '900 19px sans-serif';
-    ctx.fillText('👑 #1 LÍDER DE LIGA', infoX + 16, cardY + 177);
+    ctx.fillText(translateUi('👑 #1 LÍDER DE LIGA'), infoX + 16, cardY + 177);
   }
 
   ctx.fillStyle = '#ffffff';
@@ -674,7 +688,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '800 20px monospace';
-  ctx.fillText('🔥 LIGA IRL (CAMPO)', leftColX + 28, colY + 48);
+  ctx.fillText(translateUi('🔥 LIGA IRL (CAMPO)'), leftColX + 28, colY + 48);
 
   ctx.fillStyle = irlRank.hex;
   ctx.font = '900 42px sans-serif';
@@ -686,7 +700,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '700 24px monospace';
-  ctx.fillText(`${irlDone} / 60 TRUCOS`, leftColX + 28, colY + 222);
+  ctx.fillText(`${irlDone} / 60 ${translateUi('TRUCOS')}`, leftColX + 28, colY + 222);
 
   const irlPct = Math.min(1, irlXp / irlRank.nextXp);
   roundRect(leftColX + 28, colY + 252, colW - 56, 16, 8);
@@ -698,7 +712,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#64748b';
   ctx.font = '600 18px monospace';
-  ctx.fillText(`META: ${irlRank.nextXp.toLocaleString()} XP`, leftColX + 28, colY + 300);
+  ctx.fillText(`${translateUi('META:')} ${irlRank.nextXp.toLocaleString()} XP`, leftColX + 28, colY + 300);
 
   // SIM
   roundRect(rightColX, colY, colW, colH, 26);
@@ -710,7 +724,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#38bdf8';
   ctx.font = '800 20px monospace';
-  ctx.fillText('🎮 LIGA SIMULADOR', rightColX + 28, colY + 48);
+  ctx.fillText(translateUi('🎮 LIGA SIMULADOR'), rightColX + 28, colY + 48);
 
   ctx.fillStyle = simRank.hex;
   ctx.font = '900 42px sans-serif';
@@ -722,7 +736,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '700 24px monospace';
-  ctx.fillText(`${simDone} / 60 TRUCOS`, rightColX + 28, colY + 222);
+  ctx.fillText(`${simDone} / 60 ${translateUi('TRUCOS')}`, rightColX + 28, colY + 222);
 
   const simPct = Math.min(1, simXp / simRank.nextXp);
   roundRect(rightColX + 28, colY + 252, colW - 56, 16, 8);
@@ -734,7 +748,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#64748b';
   ctx.font = '600 18px monospace';
-  ctx.fillText(`META: ${simRank.nextXp.toLocaleString()} XP`, rightColX + 28, colY + 300);
+  ctx.fillText(`${translateUi('META:')} ${simRank.nextXp.toLocaleString()} XP`, rightColX + 28, colY + 300);
 
   // 6. FLOTA & GEAR
   const fleetY = cardY + 785;
@@ -747,7 +761,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#00FF88';
   ctx.font = '800 21px monospace';
-  ctx.fillText('🚁 FLOTA & GEAR PRINCIPAL', leftColX + 32, fleetY + 48);
+  ctx.fillText(translateUi('🚁 FLOTA & GEAR PRINCIPAL'), leftColX + 32, fleetY + 48);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 32px sans-serif';
@@ -772,7 +786,7 @@ async function downloadPilotStoryPng(
 
   ctx.fillStyle = '#00FF88';
   ctx.font = '800 21px monospace';
-  ctx.fillText('⚡ TRUCOS DOMINADOS DESTACADOS', leftColX + 32, tricksY + 50);
+  ctx.fillText(translateUi('⚡ TRUCOS DOMINADOS DESTACADOS'), leftColX + 32, tricksY + 50);
 
   const listToDraw =
     topTricks.length > 0 ? topTricks.slice(0, 4) : ['En entrenamiento activo · Temporada 1'];
@@ -791,12 +805,36 @@ async function downloadPilotStoryPng(
   ctx.fillStyle = '#64748b';
   ctx.font = '700 21px monospace';
   ctx.textAlign = 'right';
-  ctx.fillText('RANKING OFICIAL · ÚNETE A LA LIGA', cardX + cardW - 48, cardY + cardH - 55);
+  ctx.fillText(translateUi('RANKING OFICIAL · ÚNETE A LA LIGA'), cardX + cardW - 48, cardY + cardH - 55);
 
   const link = document.createElement('a');
   link.download = `NebulaFly_${pilot.tag_piloto || pilot.nombre_piloto}_Card.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
+}
+
+const ADMIN_SECTORS = ['league', 'cinematic', 'pilots', 'regulations', 'academy'] as const;
+type AdminSector = typeof ADMIN_SECTORS[number];
+type AdminNavigation = { userId: string; sector: AdminSector };
+const ADMIN_NAVIGATION_KEY = 'nebula.admin.navigation.v1';
+
+function readAdminNavigation(): AdminNavigation | null {
+  try {
+    const value = sessionStorage.getItem(ADMIN_NAVIGATION_KEY);
+    if (!value) return null;
+    const entry: Partial<AdminNavigation> | null = JSON.parse(value);
+    if (typeof entry?.userId === 'string' && entry.sector && ADMIN_SECTORS.includes(entry.sector)) {
+      return { userId: entry.userId, sector: entry.sector };
+    }
+  } catch { /* Navigation remains available without browser storage. */ }
+  return null;
+}
+
+function writeAdminNavigation(navigation: AdminNavigation | null) {
+  try {
+    if (navigation) sessionStorage.setItem(ADMIN_NAVIGATION_KEY, JSON.stringify(navigation));
+    else sessionStorage.removeItem(ADMIN_NAVIGATION_KEY);
+  } catch { /* Navigation remains available without browser storage. */ }
 }
 
 export default function NebulaFlyHome() {
@@ -810,7 +848,7 @@ export default function NebulaFlyHome() {
     | 'workshop'
     | 'tools'
   >('freestyle');
-  const [adminSector, setAdminSector] = useState<'league' | 'cinematic' | 'pilots' | 'regulations' | 'academy'>('league');
+  const [adminSector, setAdminSector] = useState<AdminSector>('league');
   const [academyTab, setAcademyTab] = useState<WorkshopTab>('workshop');
   const [academyResources, setAcademyResources] = useState<AcademyResource[]>([]);
   const [academyStatus, setAcademyStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -862,7 +900,7 @@ export default function NebulaFlyHome() {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [leagueMode, setLeagueMode] = useState<'irl' | 'sim'>('irl');
   const [activeTab, setActiveTab] = useState<
-    'ranking' | 'challenges' | 'ranks_info' | 'admin'
+    'ranking' | 'challenges' | 'ranks_info'
   >('ranking');
   const [tierFilter, setTierFilter] = useState<string>('ALL');
   const [highlightedChallengeId, setHighlightedChallengeId] = useState<string | null>(null);
@@ -870,9 +908,10 @@ export default function NebulaFlyHome() {
 
   const [pilotSearch, setPilotSearch] = useState<string>('');
   const [pilotRankFilter, setPilotRankFilter] = useState<string>('ALL');
-  const [hoveredSimName, setHoveredSimName] = useState<string | null>(null);
 
   const [regulations, setRegulations] = useState<RegulationItem[]>([]);
+  const [regulationsStatus, setRegulationsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const regulationsRequest = useRef(0);
   const [selectedCountryReg, setSelectedCountryReg] = useState<string>('México');
   const [regSuggestion, setRegSuggestion] = useState<string>('');
   const [sendingRegTip, setSendingRegTip] = useState(false);
@@ -889,8 +928,102 @@ export default function NebulaFlyHome() {
   const [regFeedbacks, setRegFeedbacks] = useState<RegFeedback[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [currentPilot, setCurrentPilot] = useState<Pilot | null>(null);
+  const [adminForUserId, setAdminForUserId] = useState<string | null>(null);
+  const [verifiedAdminUserId, setVerifiedAdminUserId] = useState<string | null>(null);
+  const [adminSessionVersion, setAdminSessionVersion] = useState(0);
+  const adminButtonRef = useRef<HTMLButtonElement>(null);
+  const adminHeadingRef = useRef<HTMLHeadingElement>(null);
+  const adminCandidateUserId = currentPilot?.role === 'admin' && currentPilot.auth_user_id === currentUser?.id
+    ? currentPilot.auth_user_id
+    : null;
+  const canUseAdmin = adminCandidateUserId !== null && verifiedAdminUserId === adminCandidateUserId;
+  const adminOpen = canUseAdmin && adminForUserId === adminCandidateUserId;
+  const authUserId = currentUser?.id;
+  const clearAdminSession = useCallback(() => {
+    writeAdminNavigation(null);
+    setAdminForUserId(null);
+    setAdminSector('league');
+    setVerifiedAdminUserId(null);
+  }, []);
+
+  useEffect(() => {
+    if (!authUserId) return;
+    let active = true;
+    let latest = 0;
+    const verify = async () => {
+      const request = ++latest;
+      try {
+        const [identity, authorization] = await Promise.all([
+          supabase.auth.getUser(), supabase.rpc('nebula_admin_access'),
+        ]);
+        if (!active || latest !== request) return;
+        if (identity.error || identity.data.user?.id !== authUserId || authorization.error || authorization.data !== true) {
+          clearAdminSession();
+          return;
+        }
+        const saved = readAdminNavigation();
+        if (saved?.userId === authUserId) {
+          setAdminSector(saved.sector);
+          setAdminForUserId(authUserId);
+        } else if (saved) {
+          writeAdminNavigation(null);
+        }
+        setVerifiedAdminUserId(authUserId);
+      } catch {
+        if (active && latest === request) clearAdminSession();
+      }
+    };
+    const verifyVisible = () => {
+      if (document.visibilityState === 'visible') void verify();
+    };
+    void verify();
+    window.addEventListener('focus', verifyVisible);
+    document.addEventListener('visibilitychange', verifyVisible);
+    const timer = window.setInterval(verifyVisible, 30_000);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', verifyVisible);
+      document.removeEventListener('visibilitychange', verifyVisible);
+      window.clearInterval(timer);
+    };
+  }, [authUserId, adminSessionVersion, clearAdminSession]);
+
+  useEffect(() => {
+    if (adminOpen) adminHeadingRef.current?.focus();
+  }, [adminOpen]);
+
+  const leaveAdmin = () => {
+    writeAdminNavigation(null);
+    setAdminForUserId(null);
+    if (mode === 'workshop') setAcademyRetry((retry) => retry + 1);
+  };
+
+  const toggleAdmin = () => {
+    if (!canUseAdmin) return;
+    if (adminOpen) {
+      leaveAdmin();
+      adminButtonRef.current?.focus();
+    } else {
+      setMobileMoreOpen(false);
+      writeAdminNavigation({ userId: adminCandidateUserId, sector: adminSector });
+      setAdminForUserId(adminCandidateUserId);
+    }
+  };
+
+  const selectAdminSector = (sector: AdminSector) => {
+    if (!adminOpen) return;
+    setAdminSector(sector);
+    writeAdminNavigation({ userId: adminCandidateUserId, sector });
+  };
+
+  const navigateToModule = (nextMode: typeof mode) => {
+    if (adminOpen) leaveAdmin();
+    setMode(nextMode);
+    setMobileMoreOpen(false);
+  };
+
   const [inspectedPilot, setInspectedPilot] = useState<Pilot | null>(null);
   const [profileLeagueView, setProfileLeagueView] = useState<'irl' | 'sim'>('irl');
   const [profileDetailTab, setProfileDetailTab] = useState<
@@ -928,12 +1061,11 @@ export default function NebulaFlyHome() {
   const [password, setPassword] = useState('');
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [showUpdatePasswordModal, setShowUpdatePasswordModal] = useState(false);
-  const { lang, dict } = useLanguage();
+  const { lang, dict, translateUi, formatUi } = useLanguage();
   const authText = dict.auth;
-  const [recoveringPilot, setRecoveringPilot] = useState(false);
+  const [profileAction, setProfileAction] = useState<'new' | 'recover' | 'request'>('new');
   const [claimCode, setClaimCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState('');
-  const [generatingCode, setGeneratingCode] = useState(false);
+  const [historicalPilotId, setHistoricalPilotId] = useState('');
   const [profileRequired, setProfileRequired] = useState(false);
   const [newPilotName, setNewPilotName] = useState('');
   const [newPilotTag, setNewPilotTag] = useState('');
@@ -986,6 +1118,23 @@ export default function NebulaFlyHome() {
   const [adminNotes, setAdminNotes] = useState<Record<string, string>>({});
   const [adminBonus, setAdminBonus] = useState<Record<string, number>>({});
 
+  const loadRegulations = useCallback(async () => {
+    const request = ++regulationsRequest.current;
+    setRegulationsStatus('loading');
+    try {
+      const { data, error } = await supabase.from('regulations').select('*').order('orden', { ascending: true });
+      if (request !== regulationsRequest.current) return;
+      if (error) {
+        setRegulationsStatus('error');
+      } else {
+        setRegulations(data ?? []);
+        setRegulationsStatus('ready');
+      }
+    } catch {
+      if (request === regulationsRequest.current) setRegulationsStatus('error');
+    }
+  }, []);
+
   const loadAllData = useCallback(async () => {
     setLoading(true);
     const [
@@ -995,7 +1144,6 @@ export default function NebulaFlyHome() {
       commentsRes,
       cineRes,
       subsRes,
-      regsRes,
       regFbRes,
       sessionRes,
     ] = await Promise.all([
@@ -1011,25 +1159,24 @@ export default function NebulaFlyHome() {
         .select('*, pilots(nombre_piloto, foto_url)')
         .order('created_at', { ascending: false }),
       supabase.from('submissions').select('*').order('created_at', { ascending: false }),
-      supabase.from('regulations').select('*').order('orden', { ascending: true }),
       supabase
         .from('regulation_feedback')
         .select('*, pilots(nombre_piloto)')
         .order('created_at', { ascending: false }),
       supabase.auth.getSession(),
+      loadRegulations(),
     ]);
 
     const loadedPilots = pilotsRes.data || [];
     setPilots(loadedPilots);
-    if (loadedPilots.length > 0 && !fieldPilotId) {
-      setFieldPilotId(loadedPilots[0].id);
+    if (loadedPilots.length > 0) {
+      setFieldPilotId(previous => previous || loadedPilots[0].id);
     }
     if (challengesRes.data) setChallenges(challengesRes.data);
     if (spotsRes.data) setSpots(spotsRes.data);
     if (commentsRes.data) setSpotComments(commentsRes.data);
     if (cineRes.data) setVideoPosts(cineRes.data);
     if (subsRes.data) setSubmissions(subsRes.data);
-    if (regsRes.data) setRegulations(regsRes.data);
     if (regFbRes.data) setRegFeedbacks(regFbRes.data);
 
     const user = sessionRes.data.session?.user || null;
@@ -1054,19 +1201,30 @@ export default function NebulaFlyHome() {
       setFavoriteSpotIds([]);
     }
     setLoading(false);
-  }, [fieldPilotId]);
+  }, [loadRegulations, setShowAuthModal]);
 
   useEffect(() => {
     loadAllData();
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setShowUpdatePasswordModal(true);
+      }
+      if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !session)) {
+        clearAdminSession();
+        setCurrentUser(null);
+        setCurrentPilot(null);
+      } else if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+        const user = session.user;
+        const saved = readAdminNavigation();
+        if (saved && saved.userId !== user.id) clearAdminSession();
+        setCurrentUser(user);
+        if (event === 'TOKEN_REFRESHED') setAdminSessionVersion(version => version + 1);
       }
     });
     return () => {
       listener.subscription.unsubscribe();
     };
-  }, [loadAllData]);
+  }, [clearAdminSession, loadAllData]);
 
   const openPilotDashboard = (pilot: Pilot) => {
     setInspectedPilot(pilot);
@@ -1127,7 +1285,7 @@ export default function NebulaFlyHome() {
 
     setSavingProfile(false);
     if (error) {
-      alert('Error al guardar perfil: ' + error.message);
+      alert(translateUi("Error al guardar perfil: ") + error.message);
     } else {
       setIsEditingProfile(false);
       await loadAllData();
@@ -1146,7 +1304,7 @@ export default function NebulaFlyHome() {
 
     if (existingSub && existingSub.estado === 'aprobado') {
       const { error } = await supabase.from('submissions').delete().eq('id', existingSub.id);
-      if (error) alert('Error al quitar validación: ' + error.message);
+      if (error) alert(translateUi("Error al quitar validación: ") + error.message);
     } else {
       const effectiveXp = getEffectiveChallengeXp(ch);
       const { error } = await supabase.from('submissions').upsert(
@@ -1161,7 +1319,7 @@ export default function NebulaFlyHome() {
         },
         { onConflict: 'pilot_id,challenge_id' }
       );
-      if (error) alert('Error al validar reto: ' + error.message);
+      if (error) alert(translateUi("Error al validar reto: ") + error.message);
     }
 
     setTogglingFieldTrick(null);
@@ -1216,7 +1374,7 @@ export default function NebulaFlyHome() {
       });
       setSavingChallenge(false);
       if (error) {
-        alert('Error al crear truco: ' + error.message);
+        alert(translateUi("Error al crear truco: ") + error.message);
       } else {
         setEditingChallenge(null);
         setIsCreatingChallenge(false);
@@ -1238,29 +1396,11 @@ export default function NebulaFlyHome() {
 
       setSavingChallenge(false);
       if (error) {
-        alert('Error al guardar cambios del truco: ' + error.message);
+        alert(translateUi("Error al guardar cambios del truco: ") + error.message);
       } else {
         setEditingChallenge(null);
         await loadAllData();
       }
-    }
-  };
-
-  const handleToggleAdminRole = async (targetPilot: Pilot) => {
-    if (targetPilot.legacy_id === 'P001') {
-      alert('El Admin Principal no puede ser removido.');
-      return;
-    }
-    const nextRole = targetPilot.role === 'admin' ? 'pilot' : 'admin';
-    const { error } = await supabase
-      .from('pilots')
-      .update({ role: nextRole })
-      .eq('id', targetPilot.id);
-
-    if (error) {
-      alert('Error al cambiar rol: ' + error.message);
-    } else {
-      await loadAllData();
     }
   };
 
@@ -1281,11 +1421,11 @@ export default function NebulaFlyHome() {
       .eq('id', editingReg.id);
 
     if (error) {
-      alert('Error al actualizar normatividad: ' + error.message);
+      alert(translateUi("Error al actualizar normatividad: ") + error.message);
     } else {
       setEditingReg(null);
       await loadAllData();
-      alert('Normatividad actualizada.');
+      alert(translateUi("Normatividad actualizada."));
     }
   };
 
@@ -1326,11 +1466,11 @@ export default function NebulaFlyHome() {
     });
     setSendingRegTip(false);
     if (error) {
-      alert('Error al enviar comentario: ' + error.message);
+      alert(translateUi("Error al enviar comentario: ") + error.message);
     } else {
       setRegSuggestion('');
       await loadAllData();
-      alert('¡Reporte enviado al Admin! Gracias por mantener actualizada la normatividad.');
+      alert(translateUi("¡Reporte enviado al Admin! Gracias por mantener actualizada la normatividad."));
     }
   };
 
@@ -1355,7 +1495,7 @@ export default function NebulaFlyHome() {
 
   const handleModerateVideo = async (postId: string, action: 'aprobado' | 'eliminar') => {
     if (action === 'eliminar') {
-      if (!confirm('¿Seguro que deseas eliminar esta publicación de forma permanente?')) return;
+      if (!confirm(translateUi("¿Seguro que deseas eliminar esta publicación de forma permanente?"))) return;
       await supabase.from('cinematic_posts').delete().eq('id', postId);
     } else {
       await supabase.from('cinematic_posts').update({ estado: 'aprobado' }).eq('id', postId);
@@ -1365,7 +1505,7 @@ export default function NebulaFlyHome() {
 
   const handleLocateUser = () => {
     if (!navigator.geolocation) {
-      alert('Tu navegador no soporta geolocalización.');
+      alert(translateUi("Tu navegador no soporta geolocalización."));
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -1375,7 +1515,7 @@ export default function NebulaFlyHome() {
         setMapCenter([lat, lng]);
       },
       () => {
-        alert('No se pudo obtener tu ubicación. Revisa los permisos de ubicación en el navegador.');
+        alert(translateUi("No se pudo obtener tu ubicación. Revisa los permisos de ubicación en el navegador."));
       }
     );
   };
@@ -1390,7 +1530,14 @@ export default function NebulaFlyHome() {
       if (profileRequired) {
         const { data: { user }, error: userError } = await supabase.auth.getUser();
         if (userError || !user) throw new Error('Authentication required');
-        const result = recoveringPilot
+        if (profileAction === 'request') {
+          const { error } = await supabase.rpc('nebula_request_pilot_recovery', { p_legacy_id: historicalPilotId.trim() });
+          if (error) throw error;
+          setHistoricalPilotId('');
+          setAuthSuccess(translateUi('Si el perfil cumple los requisitos, la solicitud quedará pendiente de revisión.'));
+          return;
+        }
+        const result = profileAction === 'recover'
           ? await supabase.rpc('redeem_pilot_claim_code', { p_code: claimCode.trim() })
           : await supabase.rpc('claim_or_create_pilot', {
               p_legacy_id: 'NEW', p_nombre_piloto: newPilotName.trim(),
@@ -1399,7 +1546,7 @@ export default function NebulaFlyHome() {
             });
         if (result.error) throw result.error;
         setClaimCode('');
-        if (!recoveringPilot && newPilotTag.trim()) {
+        if (profileAction === 'new' && newPilotTag.trim()) {
           const { error } = await supabase.from('pilots').update({ tag_piloto: newPilotTag.trim() }).eq('auth_user_id', user.id);
           if (error) alert(authText.tagFailure);
         }
@@ -1419,6 +1566,13 @@ export default function NebulaFlyHome() {
       if (error) throw error;
       setPassword('');
       if (!data.session) { setAuthSuccess(authText.emailConfirm); return; }
+      const access = await supabase.rpc('nebula_account_access');
+      if (access.error?.code === '42501' || access.data === false) {
+        await supabase.auth.signOut({ scope: 'local' });
+        setAuthError(translateUi('Esta cuenta o sesión no tiene acceso a Nebula Fly.'));
+        return;
+      }
+      if (access.error) throw access.error;
       setShowAuthModal(false);
       await loadAllData();
     } catch {
@@ -1428,37 +1582,25 @@ export default function NebulaFlyHome() {
     }
   };
 
-  const handleGenerateClaimCode = async (pilot: Pilot) => {
-    if (generatingCode || currentPilot?.role !== 'admin' || pilot.auth_user_id || pilot.role !== 'pilot') return;
-    setGeneratingCode(true);
-    setGeneratedCode('');
-    try {
-      const { data, error } = await supabase.rpc('generate_pilot_claim_code', { p_pilot_id: pilot.id });
-      if (error || typeof data !== 'string') throw new Error('Code unavailable');
-      setGeneratedCode(data);
-    } catch { alert(authText.failure); }
-    finally { setGeneratingCode(false); }
-  };
-
   const handleConfirmNewPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     const { error } = await supabase.auth.updateUser({ password: newPasswordInput });
     if (error) {
-      alert('Error al actualizar contraseña: ' + error.message);
+      alert(translateUi("Error al actualizar contraseña: ") + error.message);
     } else {
       setShowUpdatePasswordModal(false);
       setNewPasswordInput('');
-      alert('¡Contraseña actualizada correctamente!');
+      alert(translateUi("¡Contraseña actualizada correctamente!"));
     }
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    clearAdminSession();
     setCurrentUser(null);
     setCurrentPilot(null);
+    await supabase.auth.signOut();
     setProfileRequired(false);
     setClaimCode('');
-    setGeneratedCode('');
     setShowAuthModal(false);
     setActiveTab('ranking');
   };
@@ -1484,13 +1626,13 @@ export default function NebulaFlyHome() {
 
     setSubmitting(false);
     if (error) {
-      alert('Error al enviar reto: ' + error.message);
+      alert(translateUi("Error al enviar reto: ") + error.message);
     } else {
       setSubmitChallenge(null);
       setClipUrl('');
       setClipNotes('');
       await loadAllData();
-      alert('¡Clip enviado a revisión! Aparecerá en el Panel Admin.');
+      alert(translateUi("¡Clip enviado a revisión! Aparecerá en el Panel Admin."));
     }
   };
 
@@ -1511,7 +1653,7 @@ export default function NebulaFlyHome() {
       .eq('id', sub.id);
 
     if (error) {
-      alert('Error al calificar: ' + error.message);
+      alert(translateUi("Error al calificar: ") + error.message);
     } else {
       await loadAllData();
     }
@@ -1578,7 +1720,7 @@ export default function NebulaFlyHome() {
         .eq('id', editingSpotId);
 
       if (error) {
-        alert('Error al editar spot: ' + error.message);
+        alert(translateUi("Error al editar spot: ") + error.message);
       } else {
         setShowSpotModal(false);
         setEditingSpotId(null);
@@ -1586,7 +1728,7 @@ export default function NebulaFlyHome() {
       }
     } else {
       if (!selectedCoords) {
-        alert('Haz clic en el mapa para marcar el pin.');
+        alert(translateUi("Haz clic en el mapa para marcar el pin."));
         return;
       }
       const { error } = await supabase.from('spots').insert({
@@ -1609,7 +1751,7 @@ export default function NebulaFlyHome() {
       });
 
       if (error) {
-        alert('Error al crear spot: ' + error.message);
+        alert(translateUi("Error al crear spot: ") + error.message);
       } else {
         setShowSpotModal(false);
         setSelectedCoords(null);
@@ -1619,10 +1761,10 @@ export default function NebulaFlyHome() {
   };
 
   const handleDeleteSpot = async (spotId: string) => {
-    if (!confirm('¿Seguro que quieres borrar este spot del mapa?')) return;
+    if (!confirm(translateUi("¿Seguro que quieres borrar este spot del mapa?"))) return;
     const { error } = await supabase.from('spots').delete().eq('id', spotId);
     if (error) {
-      alert('Error al eliminar spot: ' + error.message);
+      alert(translateUi("Error al eliminar spot: ") + error.message);
     } else {
       if (activeSpot?.id === spotId) setActiveSpot(null);
       await loadAllData();
@@ -1640,7 +1782,7 @@ export default function NebulaFlyHome() {
     });
 
     if (error) {
-      alert('Error al comentar: ' + error.message);
+      alert(translateUi("Error al comentar: ") + error.message);
     } else {
       setNewComment('');
       await loadAllData();
@@ -1663,14 +1805,14 @@ export default function NebulaFlyHome() {
       likes_count: 0,
     });
     if (error) {
-      alert('Error al enviar video: ' + error.message);
+      alert(translateUi("Error al enviar video: ") + error.message);
     } else {
       setShowVideoModal(false);
       setCineTitle('');
       setCineUrl('');
       setCineSpot('');
       await loadAllData();
-      alert('¡Video enviado! Aparecerá en la vitrina en cuanto un Admin lo apruebe.');
+      alert(translateUi("¡Video enviado! Aparecerá en la vitrina en cuanto un Admin lo apruebe."));
     }
   };
 
@@ -1767,20 +1909,20 @@ export default function NebulaFlyHome() {
     <div className="min-h-screen bg-[#050914] pb-24 md:pb-16 text-slate-100 selection:bg-[#00FF88] selection:text-[#050914] md:pb-0">
       {/* HEADER COMPACTO */}
       <header className="sticky top-0 z-40 border-b border-sky-400/15 bg-[#050914]/90 backdrop-blur-xl">
-        <div className="mx-auto grid max-w-[1440px] grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 xl:grid-cols-[auto_minmax(0,1fr)_auto] px-4 py-2.5">
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 sm:px-4 md:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <img
               src={NEBULA_LOGO_URL}
-              alt="Nebula Fly Logo"
-              className="h-9 w-9 rounded-xl border border-[#00FF88]/40 object-cover shadow-[0_0_16px_rgba(0,255,136,0.25)]"
+              alt={translateUi("Logotipo de Nebula Fly")}
+              className="h-8 w-8 shrink-0 rounded-xl border border-[#00FF88]/40 object-cover shadow-[0_0_16px_rgba(0,255,136,0.25)] sm:h-9 sm:w-9"
             />
-            <h1 className="text-base font-black tracking-wider text-white">
+            <h1 className="truncate text-sm font-black tracking-wider text-white sm:text-base">
               NEBULA <span className="text-[#00FF88]">FLY</span>
             </h1>
           </div>
 
           <nav className="col-span-2 row-start-2 hidden min-w-0 md:flex w-fit max-w-full justify-self-center items-center justify-center gap-1 flex-wrap rounded-2xl border border-sky-400/15 bg-[#091124] p-1 xl:col-span-1 xl:col-start-2 xl:row-start-1">
-            {[
+            {([
               { id: 'freestyle', label: dict.nav.freestyle, icon: Flame },
               { id: 'cinematic', label: dict.nav.cinematic, icon: Film },
               { id: 'spots', label: dict.nav.spots, icon: MapPin },
@@ -1789,13 +1931,13 @@ export default function NebulaFlyHome() {
               { id: 'regulations', label: dict.nav.regulations, icon: Scale },
               { id: 'workshop', label: dict.nav.workshop, icon: Wrench },
               { id: 'tools', label: dict.nav.tools, icon: Zap },
-            ].map((nav) => {
+            ] as const).map((nav) => {
               const IconComp = nav.icon;
-              const isActive = mode === nav.id;
+              const isActive = !adminOpen && mode === nav.id;
               return (
                 <button
                   key={nav.id}
-                  onClick={() => setMode(nav.id as any)}
+                  onClick={() => navigateToModule(nav.id)}
                   className={`flex min-h-[30px] shrink-0 items-center gap-1 rounded-full px-1.5 2xl:px-2 py-1 text-[11px] font-extrabold whitespace-nowrap transition ${
                     isActive
                       ? 'bg-[#00FF88] text-[#050914] shadow-[0_0_14px_rgba(0,255,136,0.35)]'
@@ -1809,14 +1951,15 @@ export default function NebulaFlyHome() {
             })}
           </nav>
 
-          <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-self-end gap-1.5 xl:col-start-3">
+          <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-self-end gap-1 sm:gap-1.5 xl:col-start-3">
             <LanguageSelector />
             {currentUser && currentPilot ? (
               <div className="flex items-center gap-1 rounded-full border border-[#00FF88]/40 bg-[#091124] p-1 pl-2 shadow-[0_0_15px_rgba(0,255,136,0.12)]">
                 <button
                   onClick={() => openPilotDashboard(currentPilot)}
                   title={dict.common.profile}
-                  className="flex items-center gap-2 text-xs font-bold text-white transition hover:text-[#00FF88]"
+                  aria-label={dict.common.profile}
+                  className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-white transition hover:text-[#00FF88]"
                 >
                   {currentPilot.foto_url ? (
                     <img
@@ -1827,13 +1970,28 @@ export default function NebulaFlyHome() {
                   ) : (
                     <User className="h-3.5 w-3.5 text-[#00FF88]" />
                   )}
-                  <span className="max-w-[50px] truncate sm:max-w-[85px] 2xl:max-w-[110px]">
+                  <span className="hidden max-w-[50px] truncate min-[390px]:block sm:max-w-[85px] 2xl:max-w-[110px]">
                     {currentPilot.tag_piloto || currentPilot.nombre_piloto}
                   </span>
                   <span className="hidden rounded-full bg-[#00FF88]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#00FF88] sm:inline">
                     {currentPilot.xp_total.toLocaleString()} XP
                   </span>
                 </button>
+                {canUseAdmin && (
+                  <button
+                    ref={adminButtonRef}
+                    type="button"
+                    aria-label={adminOpen ? dict.admin.back : dict.admin.open}
+                    aria-expanded={adminOpen}
+                    aria-controls={adminOpen ? 'nebula-admin-panel' : undefined}
+                    onClick={toggleAdmin}
+                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-full border text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88] md:w-auto md:px-2 ${adminOpen ? 'border-amber-400 bg-amber-400 text-black' : 'border-amber-400/40 text-amber-300 hover:bg-amber-400/10'}`}
+                  >
+                    <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span className="hidden md:inline">{dict.admin.shortLabel}</span>
+                    {totalAdminPending > 0 && <span className="hidden xl:inline">({totalAdminPending})</span>}
+                  </button>
+                )}
                 <button
                   onClick={handleLogout}
                   title={authText.signout}
@@ -1856,7 +2014,624 @@ export default function NebulaFlyHome() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8">
-        {loading ? (
+        {adminOpen && (
+          <section id="nebula-admin-panel" aria-labelledby="nebula-admin-title" className="min-w-0 space-y-5">
+            <div className="rounded-2xl border border-[#00FF88]/25 bg-[#091124] p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 id="nebula-admin-title" ref={adminHeadingRef} tabIndex={-1} className="flex items-center gap-2 text-xl font-black text-white">
+                    <ShieldCheck aria-hidden="true" className="h-6 w-6 shrink-0 text-[#00FF88]" />
+                    {dict.admin.title}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">{dict.admin.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleAdmin}
+                  className="rounded-lg border border-white/15 px-3 py-2 text-xs font-bold text-slate-200 hover:border-[#00FF88]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88]"
+                >
+                  {dict.admin.back}
+                </button>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+                {([
+                  { id: 'league', title: 'Liga Freestyle', description: 'Validación, trucos y retos', Icon: Trophy },
+                  { id: 'cinematic', title: 'Cinemático', description: 'Moderación de videos', Icon: Film },
+                  { id: 'pilots', title: 'Pilotos', description: 'Perfiles, roles y recuperación', Icon: Users },
+                  { id: 'regulations', title: 'Normatividad', description: 'Regulaciones y sugerencias', Icon: Scale },
+                  { id: 'academy', title: 'Academia', description: 'Configuradores y simuladores FPV', Icon: GraduationCap },
+                ] as const).map(({ id, title, description, Icon }) => (
+                  <button key={id} type="button" aria-pressed={adminSector === id} onClick={() => selectAdminSector(id)} className={`min-w-0 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88] ${adminSector === id ? 'border-[#00FF88]/60 bg-[#00FF88]/10' : 'border-white/10 bg-[#050914] hover:border-[#00FF88]/30'}`}>
+                    <Icon className="mb-2 h-5 w-5 text-[#00FF88]" />
+                    <span className="block text-xs font-extrabold text-white sm:text-sm">{translateUi(title)}</span>
+                    <span className="mt-1 block text-[10px] text-slate-400 sm:text-xs">{translateUi(description)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {adminSector === 'academy' && <AcademyAdmin />}
+            {adminSector === 'league' && (
+              <div className="space-y-5">
+            {/* 0. VALIDADOR RÁPIDO EN CAMPO / SIMULADOR */}
+            <div className="space-y-4 rounded-2xl border border-[#00FF88]/35 bg-[#091124] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00FF88]/15 px-2.5 py-1 text-xs font-extrabold text-[#00FF88]">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {translateUi("Validación Rápida (")}{leagueMode === 'irl' ? translateUi("Campo IRL") : translateUi("Simulador SIM")})
+                  </span>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {translateUi("Toca un reto para aprobarlo o quitarlo. El trigger de Supabase sincroniza XP, contador y rango al instante.")}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={fieldTargetPilot?.id || ''}
+                    onChange={(e) => setFieldPilotId(e.target.value)}
+                    className="rounded-xl border border-[#00FF88]/40 bg-[#050914] px-3 py-2 text-xs font-extrabold text-white"
+                  >
+                    {pilots.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre_piloto} (
+                        {(leagueMode === 'irl' ? p.xp_total : p.xp_sim || 0).toLocaleString()}{' '}
+                        XP)
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text"
+                    placeholder={translateUi("Filtrar truco (ej. Powerloop)...")}
+                    value={fieldSearch}
+                    onChange={(e) => setFieldSearch(e.target.value)}
+                    className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {fieldTargetPilot && (
+                <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {modeChallenges
+                    .filter(
+                      (c) =>
+                        !fieldSearch.trim() ||
+                        c.truco.toLowerCase().includes(fieldSearch.toLowerCase()) ||
+                        c.id.toLowerCase().includes(fieldSearch.toLowerCase())
+                    )
+                    .map((ch) => {
+                      const done = fieldTargetCompletedSet.has(ch.id);
+                      const busy = togglingFieldTrick === ch.id;
+                      const effXp = getEffectiveChallengeXp(ch);
+                      return (
+                        <button
+                          key={ch.id}
+                          disabled={busy}
+                          onClick={() => handleToggleFieldValidation(fieldTargetPilot, ch)}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                            done
+                              ? 'border-[#00FF88]/50 bg-[#00FF88]/15 text-[#00FF88]'
+                              : 'border-white/10 bg-[#050914] text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <span className="truncate pr-2">
+                            <strong>{ch.id}</strong> · {ch.truco}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] font-bold">
+                            {busy ? '...' : done ? translateUi("✓ Aprobado") : `+${effXp} XP`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+            {/* 0.5 EDITOR / CREADOR DE CATÁLOGO DE TRUCOS (CON LINK DE YOUTUBE Y RETO SEMANAL) */}
+            <div className="space-y-4 rounded-2xl border border-sky-400/25 bg-[#091124] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs font-extrabold text-sky-300">
+                    <Edit3 className="h-4 w-4" />
+                    {translateUi("Editor & Creador de Catálogo (")}{leagueMode === 'irl' ? translateUi("Campo IRL") : translateUi("Simulador SIM")})
+                  </span>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {translateUi("Toca cualquier truco para editar su nombre, XP, link de tutorial en YouTube o activarlo como Reto Semanal (+25% XP).")}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openCreateNewChallenge}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#00FF88] px-3.5 py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
+                >
+                  <Plus className="h-4 w-4" /> {translateUi("Nuevo Truco (")}{leagueMode.toUpperCase()})
+                </button>
+              </div>
+
+              {editingChallenge && (
+                <form
+                  onSubmit={handleSaveChallengeEdit}
+                  className="space-y-3 rounded-xl border border-[#00FF88]/40 bg-[#050914] p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase text-[#00FF88]">
+                      {isCreatingChallenge
+                        ? formatUi('Creando Nuevo Truco ({0})', leagueMode.toUpperCase())
+                        : `Editando ${editingChallenge.id}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingChallenge(null);
+                        setIsCreatingChallenge(false);
+                      }}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-4">
+                    <input
+                      type="text"
+                      required
+                      disabled={!isCreatingChallenge}
+                      value={editingChallenge.id}
+                      onChange={(e) =>
+                        setEditingChallenge({ ...editingChallenge, id: e.target.value })
+                      }
+                      className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 font-mono text-xs text-white disabled:opacity-60"
+                      placeholder={translateUi("ID (ej. R061)")}
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={editingChallenge.truco}
+                      onChange={(e) =>
+                        setEditingChallenge({ ...editingChallenge, truco: e.target.value })
+                      }
+                      className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white sm:col-span-2"
+                      placeholder={translateUi("Nombre del truco")}
+                    />
+                    <select
+                      value={editingChallenge.tier_objetivo}
+                      onChange={(e) =>
+                        setEditingChallenge({
+                          ...editingChallenge,
+                          tier_objetivo: e.target.value,
+                        })
+                      }
+                      className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
+                    >
+                      {['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Onyx'].map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <label className="text-[10px] text-slate-400">{translateUi("XP Base")}</label>
+                      <input
+                        type="number"
+                        required
+                        value={editingChallenge.xp_base}
+                        onChange={(e) =>
+                          setEditingChallenge({
+                            ...editingChallenge,
+                            xp_base: Number(e.target.value),
+                          })
+                        }
+                        className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
+                        placeholder={translateUi("XP Base")}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] text-slate-400">
+                        {translateUi("Link de YouTube Tutorial / Ejemplo (se genera portada automática)")}</label>
+                      <input
+                        type="url"
+                        value={editingChallenge.video_referencia || ''}
+                        onChange={(e) =>
+                          setEditingChallenge({
+                            ...editingChallenge,
+                            video_referencia: e.target.value,
+                          })
+                        }
+                        className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
+                        placeholder="https://www.youtube.com/watch?v=..."
+                      />
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    required
+                    value={editingChallenge.descripcion}
+                    onChange={(e) =>
+                      setEditingChallenge({
+                        ...editingChallenge,
+                        descripcion: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
+                    placeholder={translateUi("Descripción técnica de cómo ejecutar la maniobra...")}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-amber-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingChallenge.featured)}
+                        onChange={(e) =>
+                          setEditingChallenge({
+                            ...editingChallenge,
+                            featured: e.target.checked,
+                          })
+                        }
+                      />
+                      {translateUi("⭐ Activar como Reto Semanal Destacado (+25% XP automático)")}</label>
+                    <button
+                      type="submit"
+                      disabled={savingChallenge}
+                      className="rounded-lg bg-[#00FF88] px-4 py-1.5 text-xs font-extrabold text-[#050914]"
+                    >
+                      {savingChallenge
+                        ? translateUi("Guardando...")
+                        : isCreatingChallenge
+                        ? translateUi("Crear Truco en Catálogo")
+                        : translateUi("Guardar Cambios")}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                {modeChallenges.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setIsCreatingChallenge(false);
+                      setEditingChallenge(c);
+                    }}
+                    className="flex items-center justify-between rounded-xl border border-white/10 bg-[#050914] px-3 py-2 text-left text-xs hover:border-sky-400/50"
+                  >
+                    <span className="truncate pr-2 text-white">
+                      <strong>{c.id}</strong> · {c.truco}
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] font-bold text-[#00FF88]">
+                      {getEffectiveChallengeXp(c)} XP {c.featured ? '⭐' : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* 1. RETOS PENDIENTES */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                {translateUi("Retos Ranked Pendientes (")}{pendingSubmissions.length})
+              </h3>
+              {pendingSubmissions.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-center text-xs text-slate-400">
+                  {translateUi("No hay retos pendientes por revisar.")}</div>
+              ) : (
+                pendingSubmissions.map((sub) => {
+                  const subPilot = pilots.find((p) => p.id === sub.pilot_id);
+                  const subCh = challenges.find((c) => c.id === sub.challenge_id);
+                  return (
+                    <div
+                      key={sub.id}
+                      className="rounded-2xl border border-white/10 bg-[#091124] p-5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-xs font-bold text-[#00FF88]">
+                            {sub.challenge_id} · {subCh?.truco}
+                          </span>
+                          <h3 className="mt-2 text-base font-bold text-white">
+                            {translateUi("Piloto: ")}{subPilot?.nombre_piloto} (XP: +
+                            {subCh ? getEffectiveChallengeXp(subCh) : sub.xp_final})
+                          </h3>
+                          {(sub.notas_piloto || sub.observaciones) && (
+                            <p className="mt-1 text-xs text-slate-400">
+                              {translateUi("Nota: “")}{sub.notas_piloto || sub.observaciones}&rdquo;
+                            </p>
+                          )}
+                        </div>
+
+                        {sub.video_entrega && (
+                          <div className="w-full sm:w-64">
+                            <CleanVideoCardPreview
+                              url={sub.video_entrega}
+                              title={subCh?.truco || sub.challenge_id}
+                              compact
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
+                        <input
+                          type="number"
+                          placeholder={translateUi("Bonus XP (ej. 200)")}
+                          value={adminBonus[sub.id] || ''}
+                          onChange={(e) =>
+                            setAdminBonus({ ...adminBonus, [sub.id]: Number(e.target.value) })
+                          }
+                          className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                        />
+                        <input
+                          type="text"
+                          placeholder={translateUi("Feedback del Admin")}
+                          value={adminNotes[sub.id] || ''}
+                          onChange={(e) =>
+                            setAdminNotes({ ...adminNotes, [sub.id]: e.target.value })
+                          }
+                          className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleAdminDecision(sub, 'aprobado')}
+                            className="flex-1 rounded-lg bg-[#00FF88] py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
+                          >
+                            {translateUi("Aprobar (+XP)")}</button>
+                          <button
+                            onClick={() => handleAdminDecision(sub, 'rechazado')}
+                            className="rounded-lg bg-red-600/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                          >
+                            {translateUi("Rechazar")}</button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+              </div>
+            )}
+            {adminSector === 'cinematic' && (
+              <div className="space-y-5">
+            {/* 2. VIDEOS POR APROBAR */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                {translateUi("Videos por Aprobar · Cinemático & Comunidad (")}{pendingVideos.length})
+              </h3>
+              {pendingVideos.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-center text-xs text-slate-400">
+                  {translateUi("No hay videos pendientes de moderación.")}</div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {pendingVideos.map((vid) => (
+                    <div
+                      key={vid.id}
+                      className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#091124] p-4"
+                    >
+                      <div>
+                        <CleanVideoCardPreview url={vid.video_url} title={vid.titulo} compact />
+                        <div className="mt-3">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              vid.tipo_seccion === 'comunidad'
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-cyan-500/20 text-cyan-300'
+                            }`}
+                          >
+                            {vid.tipo_seccion === 'comunidad' ? translateUi("Comunidad") : translateUi("Cinemático")} ·{' '}
+                            {vid.categoria}
+                          </span>
+                          <h4 className="mt-1 text-sm font-bold text-white">{vid.titulo}</h4>
+                          <p className="text-xs text-slate-400">
+                            {translateUi("Por ")}{vid.pilots?.nombre_piloto} · {vid.drone_usado}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex gap-2 border-t border-white/10 pt-3">
+                        <button
+                          onClick={() => handleModerateVideo(vid.id, 'aprobado')}
+                          className="flex-1 rounded-lg bg-[#00FF88] py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
+                        >
+                          {translateUi("Aprobar y Publicar")}</button>
+                        <button
+                          onClick={() => handleModerateVideo(vid.id, 'eliminar')}
+                          className="rounded-lg bg-red-600/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
+                        >
+                          {translateUi("Descartar")}</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+              </div>
+            )}
+            {adminSector === 'pilots' && (
+              <div className="space-y-5">
+            <PilotAccountAdmin pilots={pilots} refreshPilots={loadAllData} />
+            {/* 3. AUDITORÍA DE PILOTOS & GESTIÓN DE ADMINS */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                {translateUi("Auditoría de Pilotos & Equipo Admin (")}{pilots.length})
+              </h3>
+              <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#091124]">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-white/[0.03] text-slate-400">
+                      <th className="px-4 py-3">{translateUi("ID / Piloto")}</th>
+                      <th className="px-3 py-3">{translateUi("Cuenta")}</th>
+                      <th className="px-3 py-3">IRL XP</th>
+                      <th className="px-3 py-3">SIM XP</th>
+                      <th className="px-3 py-3">Spots</th>
+                      <th className="px-3 py-3">{translateUi("Videos")}</th>
+                      <th className="px-4 py-3 text-right">{translateUi("Rol Admin")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {pilots.map((p) => {
+                      const isAdmin = p.role === 'admin';
+                      const pilotSpotsCount = spots.filter((sp) => sp.pilot_id === p.id).length;
+                      const pilotVidsCount = videoPosts.filter((v) => v.pilot_id === p.id).length;
+                      const rInfo = getRankInfoFromXp(p.xp_total);
+
+                      return (
+                        <tr key={p.id} className="hover:bg-white/[0.02]">
+                          <td className="px-4 py-3">
+                            <button
+                              onClick={() => openPilotDashboard(p)}
+                              className="font-bold text-white hover:text-[#00FF88]"
+                            >
+                              {p.legacy_id} · {p.nombre_piloto}
+                            </button>
+                          </td>
+                          <td className="px-3 py-3">
+                            {p.auth_user_id ? (
+                              <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-[10px] font-bold text-[#00FF88]">
+                                {translateUi("Vinculada")}</span>
+                            ) : (
+                              <span className="rounded bg-slate-700/50 px-2 py-0.5 text-[10px] font-bold text-slate-400">
+                                {translateUi("Sin vincular")}</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 font-bold text-slate-200">
+                            {p.xp_total.toLocaleString()} XP ({rInfo.name} ·{' '}
+                            {p.retos_completados}/60)
+                          </td>
+                          <td className="px-3 py-3 font-bold text-cyan-300">
+                            {(p.xp_sim || 0).toLocaleString()} XP (
+                            {p.retos_sim_completados || 0}/60)
+                          </td>
+                          <td className="px-3 py-3 font-bold text-cyan-400">{pilotSpotsCount}</td>
+                          <td className="px-3 py-3 font-bold text-violet-400">{pilotVidsCount}</td>
+                          <td className="px-4 py-3 text-right">
+                            {isAdmin ? translateUi('Administrador') : translateUi('Piloto')}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+              </div>
+            )}
+            {adminSector === 'regulations' && (
+              <div className="space-y-5">
+            {/* 4. EDITAR NORMATIVIDAD + SUGERENCIAS RECIBIDAS */}
+            <div className="space-y-4">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                {translateUi("Editar Normatividad por País & Reportes de Pilotos (")}{regFeedbacks.length})
+              </h3>
+
+              <div className="flex flex-wrap gap-2">
+                {regulations.map((reg) => (
+                  <button
+                    key={reg.id}
+                    onClick={() => setEditingReg(reg)}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-[#00FF88]"
+                  >
+                    <img
+                      src={`https://flagcdn.com/w40/${reg.country_code.toLowerCase()}.png`}
+                      alt={reg.country}
+                      className="h-4 w-6 rounded-xs object-cover"
+                    />
+                    {translateUi("Editar ")}{reg.country}
+                  </button>
+                ))}
+              </div>
+
+              {editingReg && (
+                <form
+                  onSubmit={handleSaveRegulation}
+                  className="space-y-3 rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-extrabold uppercase text-[#00FF88]">
+                      {translateUi("Editando Normatividad · ")}{editingReg.country}
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setEditingReg(null)}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={editingReg.authority}
+                    onChange={(e) => setEditingReg({ ...editingReg, authority: e.target.value })}
+                    className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                    placeholder={translateUi("Autoridad y Norma")}
+                  />
+                  <textarea
+                    rows={2}
+                    value={editingReg.summary}
+                    onChange={(e) => setEditingReg({ ...editingReg, summary: e.target.value })}
+                    className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                    placeholder={translateUi("Resumen de reglas")}
+                  />
+                  <input
+                    type="text"
+                    value={editingReg.tips}
+                    onChange={(e) => setEditingReg({ ...editingReg, tips: e.target.value })}
+                    className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                    placeholder={translateUi("Recomendación práctica")}
+                  />
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="url"
+                      value={editingReg.rules_url}
+                      onChange={(e) =>
+                        setEditingReg({ ...editingReg, rules_url: e.target.value })
+                      }
+                      className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                      placeholder={translateUi("URL Reglamento Oficial")}
+                    />
+                    <input
+                      type="url"
+                      value={editingReg.map_url}
+                      onChange={(e) => setEditingReg({ ...editingReg, map_url: e.target.value })}
+                      className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
+                      placeholder={translateUi("URL Mapa Zonas Restringidas")}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#00FF88] px-4 py-2 text-xs font-extrabold text-[#050914]"
+                  >
+                    {translateUi("Guardar Cambios de Normatividad")}</button>
+                </form>
+              )}
+
+              {regFeedbacks.length > 0 && (
+                <div className="space-y-2">
+                  {regFeedbacks.map((fb) => (
+                    <div
+                      key={fb.id}
+                      className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#091124] p-3.5"
+                    >
+                      <div>
+                        <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-[10px] font-bold text-[#00FF88]">
+                          {fb.pais} · {fb.pilots?.nombre_piloto || translateUi('Piloto')}
+                        </span>
+                        <p className="mt-1 text-xs text-slate-200">{fb.mensaje}</p>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteRegFeedback(fb.id)}
+                        className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/20"
+                      >
+                        {translateUi("Marcar Revisado")}</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+              </div>
+            )}
+          </section>
+        )}
+        <div hidden={adminOpen}>
+        {loading && mode !== 'regulations' ? (
           <div className="flex h-64 flex-col items-center justify-center gap-3 text-slate-400">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#00FF88] border-t-transparent" />
             <p className="text-sm">{dict.common.syncing}</p>
@@ -1973,19 +2748,6 @@ export default function NebulaFlyHome() {
                   {dict.views.ranks}
                 </button>
 
-                {currentPilot?.role === 'admin' && (
-                  <button
-                    onClick={() => setActiveTab('admin')}
-                    className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
-                      activeTab === 'admin'
-                        ? 'bg-amber-400 text-black'
-                        : 'border border-amber-400/40 bg-amber-950/30 text-amber-300 hover:bg-amber-900/40'
-                    }`}
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    {dict.views.admin} ({totalAdminPending})
-                  </button>
-                )}
               </div>
             </div>
 
@@ -2383,643 +3145,6 @@ export default function NebulaFlyHome() {
               </div>
             )}
 
-            {/* TAB 4: PANEL ADMIN */}
-            {activeTab === 'admin' && currentPilot?.role === 'admin' && (
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-[#00FF88]/25 bg-[#091124] p-4 sm:p-6">
-                  <h2 className="flex items-center gap-2 text-xl font-black text-white"><ShieldCheck className="h-6 w-6 text-[#00FF88]" /> Nebula Admin</h2>
-                  <p className="mt-1 text-xs text-slate-400">Centro de administración · Selecciona un sector para gestionar su contenido.</p>
-                  <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
-                    {([
-                      { id: 'league', title: 'Liga Freestyle', description: 'Validación, trucos y retos', Icon: Trophy },
-                      { id: 'cinematic', title: 'Cinemático', description: 'Moderación de videos', Icon: Film },
-                      { id: 'pilots', title: 'Pilotos', description: 'Perfiles, roles y recuperación', Icon: Users },
-                      { id: 'regulations', title: 'Normatividad', description: 'Regulaciones y sugerencias', Icon: Scale },
-                      { id: 'academy', title: 'Academia', description: 'Configuradores y simuladores FPV', Icon: GraduationCap },
-                    ] as const).map(({ id, title, description, Icon }) => (
-                      <button key={id} type="button" aria-pressed={adminSector === id} onClick={() => setAdminSector(id)} className={`min-w-0 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88] ${adminSector === id ? 'border-[#00FF88]/60 bg-[#00FF88]/10' : 'border-white/10 bg-[#050914] hover:border-[#00FF88]/30'}`}>
-                        <Icon className="mb-2 h-5 w-5 text-[#00FF88]" />
-                        <span className="block text-xs font-extrabold text-white sm:text-sm">{title}</span>
-                        <span className="mt-1 block text-[10px] text-slate-400 sm:text-xs">{description}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {adminSector === 'academy' && <AcademyAdmin />}
-                {adminSector === 'league' && (
-                  <div className="space-y-5">
-                {/* 0. VALIDADOR RÁPIDO EN CAMPO / SIMULADOR */}
-                <div className="space-y-4 rounded-2xl border border-[#00FF88]/35 bg-[#091124] p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#00FF88]/15 px-2.5 py-1 text-xs font-extrabold text-[#00FF88]">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Validación Rápida ({leagueMode === 'irl' ? 'Campo IRL' : 'Simulador SIM'})
-                      </span>
-                      <p className="mt-1 text-xs text-slate-400">
-                        Toca un reto para aprobarlo o quitarlo. El trigger de Supabase sincroniza XP, contador y rango al instante.
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        value={fieldTargetPilot?.id || ''}
-                        onChange={(e) => setFieldPilotId(e.target.value)}
-                        className="rounded-xl border border-[#00FF88]/40 bg-[#050914] px-3 py-2 text-xs font-extrabold text-white"
-                      >
-                        {pilots.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.nombre_piloto} (
-                            {(leagueMode === 'irl' ? p.xp_total : p.xp_sim || 0).toLocaleString()}{' '}
-                            XP)
-                          </option>
-                        ))}
-                      </select>
-
-                      <input
-                        type="text"
-                        placeholder="Filtrar truco (ej. Powerloop)..."
-                        value={fieldSearch}
-                        onChange={(e) => setFieldSearch(e.target.value)}
-                        className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-
-                  {fieldTargetPilot && (
-                    <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-                      {modeChallenges
-                        .filter(
-                          (c) =>
-                            !fieldSearch.trim() ||
-                            c.truco.toLowerCase().includes(fieldSearch.toLowerCase()) ||
-                            c.id.toLowerCase().includes(fieldSearch.toLowerCase())
-                        )
-                        .map((ch) => {
-                          const done = fieldTargetCompletedSet.has(ch.id);
-                          const busy = togglingFieldTrick === ch.id;
-                          const effXp = getEffectiveChallengeXp(ch);
-                          return (
-                            <button
-                              key={ch.id}
-                              disabled={busy}
-                              onClick={() => handleToggleFieldValidation(fieldTargetPilot, ch)}
-                              className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
-                                done
-                                  ? 'border-[#00FF88]/50 bg-[#00FF88]/15 text-[#00FF88]'
-                                  : 'border-white/10 bg-[#050914] text-slate-300 hover:border-white/25'
-                              }`}
-                            >
-                              <span className="truncate pr-2">
-                                <strong>{ch.id}</strong> · {ch.truco}
-                              </span>
-                              <span className="shrink-0 font-mono text-[11px] font-bold">
-                                {busy ? '...' : done ? '✓ Aprobado' : `+${effXp} XP`}
-                              </span>
-                            </button>
-                          );
-                        })}
-                    </div>
-                  )}
-                </div>
-                {/* 0.5 EDITOR / CREADOR DE CATÁLOGO DE TRUCOS (CON LINK DE YOUTUBE Y RETO SEMANAL) */}
-                <div className="space-y-4 rounded-2xl border border-sky-400/25 bg-[#091124] p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs font-extrabold text-sky-300">
-                        <Edit3 className="h-4 w-4" />
-                        Editor & Creador de Catálogo (
-                        {leagueMode === 'irl' ? 'Campo IRL' : 'Simulador SIM'})
-                      </span>
-                      <p className="mt-1 text-xs text-slate-400">
-                        Toca cualquier truco para editar su nombre, XP, link de tutorial en YouTube o activarlo como Reto Semanal (+25% XP).
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={openCreateNewChallenge}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#00FF88] px-3.5 py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
-                    >
-                      <Plus className="h-4 w-4" /> Nuevo Truco ({leagueMode.toUpperCase()})
-                    </button>
-                  </div>
-
-                  {editingChallenge && (
-                    <form
-                      onSubmit={handleSaveChallengeEdit}
-                      className="space-y-3 rounded-xl border border-[#00FF88]/40 bg-[#050914] p-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black uppercase text-[#00FF88]">
-                          {isCreatingChallenge
-                            ? `Creando Nuevo Truco (${leagueMode.toUpperCase()})`
-                            : `Editando ${editingChallenge.id}`}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingChallenge(null);
-                            setIsCreatingChallenge(false);
-                          }}
-                          className="text-slate-400 hover:text-white"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      <div className="grid gap-2.5 sm:grid-cols-4">
-                        <input
-                          type="text"
-                          required
-                          disabled={!isCreatingChallenge}
-                          value={editingChallenge.id}
-                          onChange={(e) =>
-                            setEditingChallenge({ ...editingChallenge, id: e.target.value })
-                          }
-                          className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 font-mono text-xs text-white disabled:opacity-60"
-                          placeholder="ID (ej. R061)"
-                        />
-                        <input
-                          type="text"
-                          required
-                          value={editingChallenge.truco}
-                          onChange={(e) =>
-                            setEditingChallenge({ ...editingChallenge, truco: e.target.value })
-                          }
-                          className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white sm:col-span-2"
-                          placeholder="Nombre del truco"
-                        />
-                        <select
-                          value={editingChallenge.tier_objetivo}
-                          onChange={(e) =>
-                            setEditingChallenge({
-                              ...editingChallenge,
-                              tier_objetivo: e.target.value,
-                            })
-                          }
-                          className="rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
-                        >
-                          {['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Onyx'].map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="grid gap-2.5 sm:grid-cols-3">
-                        <div>
-                          <label className="text-[10px] text-slate-400">XP Base</label>
-                          <input
-                            type="number"
-                            required
-                            value={editingChallenge.xp_base}
-                            onChange={(e) =>
-                              setEditingChallenge({
-                                ...editingChallenge,
-                                xp_base: Number(e.target.value),
-                              })
-                            }
-                            className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
-                            placeholder="XP Base"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="text-[10px] text-slate-400">
-                            Link de YouTube Tutorial / Ejemplo (se genera portada automática)
-                          </label>
-                          <input
-                            type="url"
-                            value={editingChallenge.video_referencia || ''}
-                            onChange={(e) =>
-                              setEditingChallenge({
-                                ...editingChallenge,
-                                video_referencia: e.target.value,
-                              })
-                            }
-                            className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
-                            placeholder="https://www.youtube.com/watch?v=..."
-                          />
-                        </div>
-                      </div>
-
-                      <textarea
-                        rows={2}
-                        required
-                        value={editingChallenge.descripcion}
-                        onChange={(e) =>
-                          setEditingChallenge({
-                            ...editingChallenge,
-                            descripcion: e.target.value,
-                          })
-                        }
-                        className="w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
-                        placeholder="Descripción técnica de cómo ejecutar la maniobra..."
-                      />
-
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-amber-300">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(editingChallenge.featured)}
-                            onChange={(e) =>
-                              setEditingChallenge({
-                                ...editingChallenge,
-                                featured: e.target.checked,
-                              })
-                            }
-                          />
-                          ⭐ Activar como Reto Semanal Destacado (+25% XP automático)
-                        </label>
-                        <button
-                          type="submit"
-                          disabled={savingChallenge}
-                          className="rounded-lg bg-[#00FF88] px-4 py-1.5 text-xs font-extrabold text-[#050914]"
-                        >
-                          {savingChallenge
-                            ? 'Guardando...'
-                            : isCreatingChallenge
-                            ? 'Crear Truco en Catálogo'
-                            : 'Guardar Cambios'}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-                    {modeChallenges.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setIsCreatingChallenge(false);
-                          setEditingChallenge(c);
-                        }}
-                        className="flex items-center justify-between rounded-xl border border-white/10 bg-[#050914] px-3 py-2 text-left text-xs hover:border-sky-400/50"
-                      >
-                        <span className="truncate pr-2 text-white">
-                          <strong>{c.id}</strong> · {c.truco}
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px] font-bold text-[#00FF88]">
-                          {getEffectiveChallengeXp(c)} XP {c.featured ? '⭐' : ''}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {/* 1. RETOS PENDIENTES */}
-                <div className="space-y-3">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    Retos Ranked Pendientes ({pendingSubmissions.length})
-                  </h3>
-                  {pendingSubmissions.length === 0 ? (
-                    <div className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-center text-xs text-slate-400">
-                      No hay retos pendientes por revisar.
-                    </div>
-                  ) : (
-                    pendingSubmissions.map((sub) => {
-                      const subPilot = pilots.find((p) => p.id === sub.pilot_id);
-                      const subCh = challenges.find((c) => c.id === sub.challenge_id);
-                      return (
-                        <div
-                          key={sub.id}
-                          className="rounded-2xl border border-white/10 bg-[#091124] p-5"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div>
-                              <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-xs font-bold text-[#00FF88]">
-                                {sub.challenge_id} · {subCh?.truco}
-                              </span>
-                              <h3 className="mt-2 text-base font-bold text-white">
-                                Piloto: {subPilot?.nombre_piloto} (XP: +
-                                {subCh ? getEffectiveChallengeXp(subCh) : sub.xp_final})
-                              </h3>
-                              {(sub.notas_piloto || sub.observaciones) && (
-                                <p className="mt-1 text-xs text-slate-400">
-                                  Nota: &ldquo;{sub.notas_piloto || sub.observaciones}&rdquo;
-                                </p>
-                              )}
-                            </div>
-
-                            {sub.video_entrega && (
-                              <div className="w-full sm:w-64">
-                                <CleanVideoCardPreview
-                                  url={sub.video_entrega}
-                                  title={subCh?.truco || sub.challenge_id}
-                                  compact
-                                />
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
-                            <input
-                              type="number"
-                              placeholder="Bonus XP (ej. 200)"
-                              value={adminBonus[sub.id] || ''}
-                              onChange={(e) =>
-                                setAdminBonus({ ...adminBonus, [sub.id]: Number(e.target.value) })
-                              }
-                              className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Feedback del Admin"
-                              value={adminNotes[sub.id] || ''}
-                              onChange={(e) =>
-                                setAdminNotes({ ...adminNotes, [sub.id]: e.target.value })
-                              }
-                              className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                            />
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => handleAdminDecision(sub, 'aprobado')}
-                                className="flex-1 rounded-lg bg-[#00FF88] py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
-                              >
-                                Aprobar (+XP)
-                              </button>
-                              <button
-                                onClick={() => handleAdminDecision(sub, 'rechazado')}
-                                className="rounded-lg bg-red-600/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
-                              >
-                                Rechazar
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-                  </div>
-                )}
-                {adminSector === 'cinematic' && (
-                  <div className="space-y-5">
-                {/* 2. VIDEOS POR APROBAR */}
-                <div className="space-y-3">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    Videos por Aprobar · Cinemático & Comunidad ({pendingVideos.length})
-                  </h3>
-                  {pendingVideos.length === 0 ? (
-                    <div className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-center text-xs text-slate-400">
-                      No hay videos pendientes de moderación.
-                    </div>
-                  ) : (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      {pendingVideos.map((vid) => (
-                        <div
-                          key={vid.id}
-                          className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#091124] p-4"
-                        >
-                          <div>
-                            <CleanVideoCardPreview url={vid.video_url} title={vid.titulo} compact />
-                            <div className="mt-3">
-                              <span
-                                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                  vid.tipo_seccion === 'comunidad'
-                                    ? 'bg-amber-500/20 text-amber-300'
-                                    : 'bg-cyan-500/20 text-cyan-300'
-                                }`}
-                              >
-                                {vid.tipo_seccion === 'comunidad' ? 'Comunidad' : 'Cinemático'} ·{' '}
-                                {vid.categoria}
-                              </span>
-                              <h4 className="mt-1 text-sm font-bold text-white">{vid.titulo}</h4>
-                              <p className="text-xs text-slate-400">
-                                Por {vid.pilots?.nombre_piloto} · {vid.drone_usado}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="mt-4 flex gap-2 border-t border-white/10 pt-3">
-                            <button
-                              onClick={() => handleModerateVideo(vid.id, 'aprobado')}
-                              className="flex-1 rounded-lg bg-[#00FF88] py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
-                            >
-                              Aprobar y Publicar
-                            </button>
-                            <button
-                              onClick={() => handleModerateVideo(vid.id, 'eliminar')}
-                              className="rounded-lg bg-red-600/80 px-3 py-2 text-xs font-bold text-white hover:bg-red-600"
-                            >
-                              Descartar
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                  </div>
-                )}
-                {adminSector === 'pilots' && (
-                  <div className="space-y-5">
-                {/* 3. AUDITORÍA DE PILOTOS & GESTIÓN DE ADMINS */}
-                <div className="space-y-3">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    Auditoría de Pilotos & Equipo Admin ({pilots.length})
-                  </h3>
-                  <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#091124]">
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-white/10 bg-white/[0.03] text-slate-400">
-                          <th className="px-4 py-3">ID / Piloto</th>
-                          <th className="px-3 py-3">Cuenta</th>
-                          <th className="px-3 py-3">IRL XP</th>
-                          <th className="px-3 py-3">SIM XP</th>
-                          <th className="px-3 py-3">Spots</th>
-                          <th className="px-3 py-3">Videos</th>
-                          <th className="px-4 py-3 text-right">Rol Admin</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {pilots.map((p) => {
-                          const isAdmin = p.role === 'admin';
-                          const isOwner = p.legacy_id === 'P001';
-                          const pilotSpotsCount = spots.filter((sp) => sp.pilot_id === p.id).length;
-                          const pilotVidsCount = videoPosts.filter((v) => v.pilot_id === p.id).length;
-                          const rInfo = getRankInfoFromXp(p.xp_total);
-
-                          return (
-                            <tr key={p.id} className="hover:bg-white/[0.02]">
-                              <td className="px-4 py-3">
-                                <button
-                                  onClick={() => openPilotDashboard(p)}
-                                  className="font-bold text-white hover:text-[#00FF88]"
-                                >
-                                  {p.legacy_id} · {p.nombre_piloto}
-                                </button>
-                              </td>
-                              <td className="px-3 py-3">
-                                {p.auth_user_id ? (
-                                  <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-[10px] font-bold text-[#00FF88]">
-                                    Vinculada
-                                  </span>
-                                ) : (
-                                  <span className="rounded bg-slate-700/50 px-2 py-0.5 text-[10px] font-bold text-slate-400">
-                                    Sin vincular
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-3 py-3 font-bold text-slate-200">
-                                {p.xp_total.toLocaleString()} XP ({rInfo.name} ·{' '}
-                                {p.retos_completados}/60)
-                              </td>
-                              <td className="px-3 py-3 font-bold text-cyan-300">
-                                {(p.xp_sim || 0).toLocaleString()} XP (
-                                {p.retos_sim_completados || 0}/60)
-                              </td>
-                              <td className="px-3 py-3 font-bold text-cyan-400">{pilotSpotsCount}</td>
-                              <td className="px-3 py-3 font-bold text-violet-400">{pilotVidsCount}</td>
-                              <td className="px-4 py-3 text-right">
-                                {!p.auth_user_id && p.role === 'pilot' && (
-                                  <button disabled={generatingCode} onClick={() => handleGenerateClaimCode(p)} className="mr-2 rounded-lg bg-emerald-900/50 px-2 py-1 text-xs text-emerald-300">{authText.generate}</button>
-                                )}
-                                {isOwner ? (
-                                  <span className="text-[11px] font-bold text-amber-400">
-                                    Admin Principal
-                                  </span>
-                                ) : (
-                                  <button
-                                    onClick={() => handleToggleAdminRole(p)}
-                                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                                      isAdmin
-                                        ? 'bg-red-950/70 text-red-300 hover:bg-red-900/70'
-                                        : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
-                                    }`}
-                                  >
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                    {isAdmin ? 'Quitar Admin' : 'Hacer Admin'}
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-                  </div>
-                )}
-                {adminSector === 'regulations' && (
-                  <div className="space-y-5">
-                {/* 4. EDITAR NORMATIVIDAD + SUGERENCIAS RECIBIDAS */}
-                <div className="space-y-4">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                    Editar Normatividad por País & Reportes de Pilotos ({regFeedbacks.length})
-                  </h3>
-
-                  <div className="flex flex-wrap gap-2">
-                    {regulations.map((reg) => (
-                      <button
-                        key={reg.id}
-                        onClick={() => setEditingReg(reg)}
-                        className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-[#00FF88]"
-                      >
-                        <img
-                          src={`https://flagcdn.com/w40/${reg.country_code.toLowerCase()}.png`}
-                          alt={reg.country}
-                          className="h-4 w-6 rounded-xs object-cover"
-                        />
-                        Editar {reg.country}
-                      </button>
-                    ))}
-                  </div>
-
-                  {editingReg && (
-                    <form
-                      onSubmit={handleSaveRegulation}
-                      className="space-y-3 rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-4"
-                    >
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-extrabold uppercase text-[#00FF88]">
-                          Editando Normatividad · {editingReg.country}
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => setEditingReg(null)}
-                          className="text-slate-400 hover:text-white"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        value={editingReg.authority}
-                        onChange={(e) => setEditingReg({ ...editingReg, authority: e.target.value })}
-                        className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                        placeholder="Autoridad y Norma"
-                      />
-                      <textarea
-                        rows={2}
-                        value={editingReg.summary}
-                        onChange={(e) => setEditingReg({ ...editingReg, summary: e.target.value })}
-                        className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                        placeholder="Resumen de reglas"
-                      />
-                      <input
-                        type="text"
-                        value={editingReg.tips}
-                        onChange={(e) => setEditingReg({ ...editingReg, tips: e.target.value })}
-                        className="w-full rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                        placeholder="Recomendación práctica"
-                      />
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <input
-                          type="url"
-                          value={editingReg.rules_url}
-                          onChange={(e) =>
-                            setEditingReg({ ...editingReg, rules_url: e.target.value })
-                          }
-                          className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                          placeholder="URL Reglamento Oficial"
-                        />
-                        <input
-                          type="url"
-                          value={editingReg.map_url}
-                          onChange={(e) => setEditingReg({ ...editingReg, map_url: e.target.value })}
-                          className="rounded-lg border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
-                          placeholder="URL Mapa Zonas Restringidas"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="rounded-lg bg-[#00FF88] px-4 py-2 text-xs font-extrabold text-[#050914]"
-                      >
-                        Guardar Cambios de Normatividad
-                      </button>
-                    </form>
-                  )}
-
-                  {regFeedbacks.length > 0 && (
-                    <div className="space-y-2">
-                      {regFeedbacks.map((fb) => (
-                        <div
-                          key={fb.id}
-                          className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#091124] p-3.5"
-                        >
-                          <div>
-                            <span className="rounded bg-[#00FF88]/20 px-2 py-0.5 text-[10px] font-bold text-[#00FF88]">
-                              {fb.pais} · {fb.pilots?.nombre_piloto || 'Piloto'}
-                            </span>
-                            <p className="mt-1 text-xs text-slate-200">{fb.mensaje}</p>
-                          </div>
-                          <button
-                            onClick={() => handleDeleteRegFeedback(fb.id)}
-                            className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/20"
-                          >
-                            Marcar Revisado
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         ) : mode === 'spots' ? (
           /* MÓDULO MAPA DE SPOTS */
@@ -3027,10 +3152,9 @@ export default function NebulaFlyHome() {
             <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-3 sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-xl font-black text-white">Mapa Táctico de Spots FPV</h2>
+                  <h2 className="text-xl font-black text-white">{translateUi("Mapa Táctico de Spots FPV")}</h2>
                   <p className="text-xs text-slate-400">
-                    Capas Callejero, Topográfico e Híbrido, perfil topográfico punto por punto, información de acceso/RF y navegación directa.
-                  </p>
+                    {translateUi("Capas Callejero, Topográfico e Híbrido, perfil topográfico punto por punto, información de acceso/RF y navegación directa.")}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -3038,15 +3162,14 @@ export default function NebulaFlyHome() {
                     className="flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-950/40 px-3.5 py-2 text-xs font-bold text-cyan-300 hover:bg-cyan-900/50"
                   >
                     <Navigation className="h-3.5 w-3.5" />
-                    Mi Ubicación GPS
-                  </button>
+                    {translateUi("Mi Ubicación GPS")}</button>
                   <button
                     onClick={() => {
                       if (!currentPilot) {
                         setShowAuthModal(true);
                       } else if (!selectedCoords) {
                         alert(
-                          'Primero haz clic en el mapa con la herramienta "Marcar Spot" para colocar el pin.'
+                          translateUi("Primero haz clic en el mapa con la herramienta \"Marcar Spot\" para colocar el pin.")
                         );
                       } else {
                         openNewSpotModal();
@@ -3055,7 +3178,7 @@ export default function NebulaFlyHome() {
                     className="flex items-center gap-1.5 rounded-xl bg-[#00FF88] px-4 py-2 text-xs font-extrabold text-[#050914] hover:bg-[#33ff9f]"
                   >
                     <Plus className="h-4 w-4" />
-                    {selectedCoords ? 'Registrar Spot en este Pin' : 'Agregar Spot'}
+                    {selectedCoords ? translateUi("Registrar Spot en este Pin") : translateUi("Agregar Spot")}
                   </button>
                 </div>
               </div>
@@ -3063,10 +3186,10 @@ export default function NebulaFlyHome() {
               {selectedCoords && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00FF88]/40 bg-[#00FF88]/10 px-4 py-2.5 text-xs text-emerald-100">
                   <span>
-                    📍 Pin marcado en: <strong>{selectedCoords.lat}, {selectedCoords.lng}</strong>
+                    {translateUi("📍 Pin marcado en: ")}<strong>{selectedCoords.lat}, {selectedCoords.lng}</strong>
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => { setSelectedCoords(null); setPinReset(n => n + 1); }} className="rounded-lg border border-red-400/40 px-3 py-1 font-bold text-red-300">Limpiar pin</button>
+                    <button type="button" onClick={() => { setSelectedCoords(null); setPinReset(n => n + 1); }} className="rounded-lg border border-red-400/40 px-3 py-1 font-bold text-red-300">{translateUi("Limpiar pin")}</button>
                     <button
                       onClick={() => {
                         setWeatherTargetCoords(selectedCoords);
@@ -3075,8 +3198,7 @@ export default function NebulaFlyHome() {
                       }}
                       className="rounded-lg bg-amber-400 px-3 py-1 font-bold text-black hover:bg-amber-300"
                     >
-                      ☀️ Ver Clima aquí
-                    </button>
+                      {translateUi("☀️ Ver Clima aquí")}</button>
                     <button
                       onClick={() => {
                         if (!currentPilot) setShowAuthModal(true);
@@ -3084,8 +3206,7 @@ export default function NebulaFlyHome() {
                       }}
                       className="rounded-lg bg-[#00FF88] px-3 py-1 font-extrabold text-[#050914]"
                     >
-                      Completar datos del Spot →
-                    </button>
+                      {translateUi("Completar datos del Spot →")}</button>
                   </div>
                 </div>
               )}
@@ -3103,14 +3224,13 @@ export default function NebulaFlyHome() {
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-4">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
                 <Globe className="h-4 w-4 text-[#00FF88]" />
-                Filtrar Spots:
-              </div>
+                {translateUi("Filtrar Spots:")}</div>
               <select
                 value={spotCountryFilter}
                 onChange={(e) => setSpotCountryFilter(e.target.value)}
                 className="rounded-xl border border-white/15 bg-[#050914] px-3 py-1.5 text-xs text-white"
               >
-                <option value="ALL">Todos los países ({spots.length})</option>
+                <option value="ALL">{translateUi("Todos los países (")}{spots.length})</option>
                 {availableCountries.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -3121,7 +3241,7 @@ export default function NebulaFlyHome() {
                 <Search className="absolute left-3 top-2 h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Buscar por nombre, estado o municipio..."
+                  placeholder={translateUi("Buscar por nombre, estado o municipio...")}
                   value={spotSearchFilter}
                   onChange={(e) => setSpotSearchFilter(e.target.value)}
                   className="w-full rounded-xl border border-white/15 bg-[#050914] py-1.5 pl-8 pr-3 text-xs text-white"
@@ -3137,7 +3257,7 @@ export default function NebulaFlyHome() {
                   }`}
                 >
                   <Bookmark className="h-3.5 w-3.5" />
-                  Mis Favoritos ({favoriteSpotIds.length})
+                  {translateUi("Mis Favoritos (")}{favoriteSpotIds.length})
                 </button>
               )}
             </div>
@@ -3145,12 +3265,11 @@ export default function NebulaFlyHome() {
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="space-y-3">
                 <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-400">
-                  Spots Encontrados ({filteredSpots.length})
+                  {translateUi("Spots Encontrados (")}{filteredSpots.length})
                 </h3>
                 {filteredSpots.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-white/15 p-6 text-center text-xs text-slate-400">
-                    No hay spots con ese filtro todavía. Haz clic en el mapa para registrar uno.
-                  </div>
+                    {translateUi("No hay spots con ese filtro todavía. Haz clic en el mapa para registrar uno.")}</div>
                 ) : (
                   filteredSpots.map((spot) => {
                     const isFav = favoriteSpotIds.includes(spot.id);
@@ -3173,7 +3292,7 @@ export default function NebulaFlyHome() {
                           <div>
                             <h4 className="font-bold text-white">{spot.nombre}</h4>
                             <p className="mt-0.5 text-xs text-[#00FF88]">
-                              {spot.pais || 'Sin país'} · {spot.ciudad}
+                              {spot.pais || translateUi("Sin país")} · {spot.ciudad}
                               {spot.municipio ? ` · ${spot.municipio}` : ''} · {spot.tipo_vuelo}
                             </p>
                           </div>
@@ -3194,8 +3313,7 @@ export default function NebulaFlyHome() {
                                   }}
                                   className="rounded-lg bg-amber-400/20 px-2 py-1 text-[11px] font-bold text-amber-300 hover:bg-amber-400/30"
                                 >
-                                  ☀️ Clima
-                                </button>
+                                  {translateUi("☀️ Clima")}</button>
                                 <a
                                   href={`https://www.google.com/maps/dir/?api=1&destination=${spot.latitud},${spot.longitud}`}
                                   target="_blank"
@@ -3225,13 +3343,13 @@ export default function NebulaFlyHome() {
 
                         <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
                           <span className="rounded bg-white/5 px-2 py-0.5 text-slate-300">
-                            🚪 Acceso: <strong>{spot.acceso || 'Libre / Público'}</strong>
+                            {translateUi("🚪 Acceso: ")}<strong>{spot.acceso || translateUi("Libre / Público")}</strong>
                           </span>
                           <span className="rounded bg-white/5 px-2 py-0.5 text-cyan-300">
-                            📡 RF: <strong>{spot.interferencia_rf || 'Limpia (Baja)'}</strong>
+                            📡 RF: <strong>{spot.interferencia_rf || translateUi("Limpia (Baja)")}</strong>
                           </span>
                           <span className="rounded bg-white/5 px-2 py-0.5 text-emerald-300">
-                            🕒 Horario: <strong>{spot.mejor_horario || 'Cualquier hora'}</strong>
+                            {translateUi("🕒 Horario: ")}<strong>{spot.mejor_horario || translateUi("Cualquier hora")}</strong>
                           </span>
                         </div>
 
@@ -3239,10 +3357,10 @@ export default function NebulaFlyHome() {
 
                         <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-[11px] text-slate-400">
                           <span>
-                            Riesgo: <strong className="text-amber-300">{spot.nivel_riesgo}</strong> ·{' '}
+                            {translateUi("Riesgo: ")}<strong className="text-amber-300">{spot.nivel_riesgo}</strong> ·{' '}
                             {spot.updated_by_name
                               ? `Editado por ${spot.updated_by_name}`
-                              : 'Spot verificado'}
+                              : translateUi("Spot verificado")}
                           </span>
                           {currentPilot && (
                             <div
@@ -3253,14 +3371,12 @@ export default function NebulaFlyHome() {
                                 onClick={() => openEditSpotModal(spot)}
                                 className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-1 text-slate-200 hover:bg-white/20"
                               >
-                                <Edit3 className="h-3 w-3" /> Editar
-                              </button>
+                                <Edit3 className="h-3 w-3" /> {translateUi("Editar")}</button>
                               <button
                                 onClick={() => handleDeleteSpot(spot.id)}
                                 className="inline-flex items-center gap-1 rounded bg-red-950/60 px-2 py-1 text-red-300 hover:bg-red-900/60"
                               >
-                                <Trash2 className="h-3 w-3" /> Borrar
-                              </button>
+                                <Trash2 className="h-3 w-3" /> {translateUi("Borrar")}</button>
                             </div>
                           )}
                         </div>
@@ -3276,7 +3392,7 @@ export default function NebulaFlyHome() {
                   <h3 className="text-sm font-extrabold text-white">
                     {activeSpot
                       ? `Comentarios · ${activeSpot.nombre}`
-                      : 'Selecciona un spot para comentar'}
+                      : translateUi("Selecciona un spot para comentar")}
                   </h3>
                 </div>
 
@@ -3285,15 +3401,14 @@ export default function NebulaFlyHome() {
                     <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
                       {spotComments.filter((c) => c.spot_id === activeSpot.id).length === 0 ? (
                         <p className="text-xs text-slate-400">
-                          Nadie ha comentado este spot aún. Comparte tips de frecuencia VTX, acceso o seguridad.
-                        </p>
+                          {translateUi("Nadie ha comentado este spot aún. Comparte tips de frecuencia VTX, acceso o seguridad.")}</p>
                       ) : (
                         spotComments
                           .filter((c) => c.spot_id === activeSpot.id)
                           .map((c) => (
                             <div key={c.id} className="rounded-xl bg-[#050914] p-3">
                               <p className="text-xs font-bold text-[#00FF88]">
-                                {c.pilots?.nombre_piloto || 'Piloto'}
+                                {c.pilots?.nombre_piloto || translateUi('Piloto')}
                               </p>
                               <p className="mt-1 text-xs text-slate-200">{c.comentario}</p>
                             </div>
@@ -3306,8 +3421,8 @@ export default function NebulaFlyHome() {
                         type="text"
                         placeholder={
                           currentPilot
-                            ? 'Escribe un consejo o reporte del spot...'
-                            : 'Inicia sesión para comentar'
+                            ? translateUi("Escribe un consejo o reporte del spot...")
+                            : translateUi("Inicia sesión para comentar")
                         }
                         disabled={!currentPilot}
                         value={newComment}
@@ -3325,8 +3440,7 @@ export default function NebulaFlyHome() {
                   </div>
                 ) : (
                   <p className="mt-6 text-center text-xs text-slate-400">
-                    Haz clic en un dron del mapa o en una tarjeta de spot para ver sus reportes y dejar comentarios.
-                  </p>
+                    {translateUi("Haz clic en un dron del mapa o en una tarjeta de spot para ver sus reportes y dejar comentarios.")}</p>
                 )}
               </div>
             </div>
@@ -3360,7 +3474,7 @@ export default function NebulaFlyHome() {
                 {academyStatus === 'error' && <button className="ml-3 text-[#00FF88]" onClick={() => setAcademyRetry(v => v + 1)}>{dict.common.retry}</button>}
               </div>
             ) : (academyTab === 'simulators' ? academySimulators.length === 0 : academyGroups.length === 0) ? (
-              <p className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-slate-300">No hay recursos publicados.</p>
+              <p className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-slate-300">{translateUi("No hay recursos publicados.")}</p>
             ) : academyTab === 'simulators' ? (
           <section className="animate-hud-enter space-y-6">
             <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
@@ -3417,14 +3531,11 @@ export default function NebulaFlyHome() {
             <div className="rounded-2xl border border-[#00FF88]/25 bg-gradient-to-r from-[#091124] via-[#0d1936] to-[#06221c] p-6">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#00FF88]">
                 <Wrench className="h-4 w-4" />
-                Centro Técnico & Herramientas de Banco
-              </div>
+                {translateUi("Centro Técnico & Herramientas de Banco")}</div>
               <h2 className="mt-2 text-2xl font-black text-white">
-                Taller FPV · Configuradores & Firmware Oficial
-              </h2>
+                {translateUi("Taller FPV · Configuradores & Firmware Oficial")}</h2>
               <p className="mt-1 max-w-2xl text-sm text-slate-300">
-                Accesos directos verificados a las plataformas web de Betaflight, AM32, ExpressLRS, EdgeTX, ESCs y sistemas de video digital HD para configurar tus drones desde el navegador.
-              </p>
+                {translateUi("Accesos directos verificados a las plataformas web de Betaflight, AM32, ExpressLRS, EdgeTX, ESCs y sistemas de video digital HD para configurar tus drones desde el navegador.")}</p>
             </div>
 
             {academyGroups.map((group) => (
@@ -3469,8 +3580,7 @@ export default function NebulaFlyHome() {
                       </div>
 
                       <div className="border-t border-white/10 px-4 py-3 text-xs font-extrabold text-white group-hover:text-[#00FF88]">
-                        Abrir Herramienta →
-                      </div>
+                        {translateUi("Abrir Herramienta →")}</div>
                     </a>
                   ))}
                 </div>
@@ -3490,44 +3600,56 @@ export default function NebulaFlyHome() {
               <h2 className="mt-2 text-2xl font-black text-white">
                 {lang === 'en' ? "Official Drone Regulations by Country" : "Normatividad Oficial de Drones por País"}
               </h2>
-              <p className="mt-1 max-w-2xl text-sm text-slate-300">
-                {lang === 'en' ? "Select a flag to view current aviation regulations, field recommendations and official restricted-area maps." : "Selecciona una bandera para consultar las reglas aeronáuticas vigentes, recomendaciones de campo y mapas oficiales de zonas restringidas."}
-              </p>
-
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-                {regulations.map((reg) => {
-                  const isSelected = selectedCountryReg === reg.country;
-                  return (
-                    <button
-                      key={reg.id}
-                      onClick={() => setSelectedCountryReg(reg.country)}
-                      className={`group flex flex-col items-center justify-center gap-2 rounded-2xl border p-3.5 text-center transition-all duration-300 hover:-translate-y-1 ${
-                        isSelected
-                          ? 'scale-[1.03] border-[#00FF88] bg-gradient-to-b from-[#00FF88]/20 to-[#050914] shadow-[0_0_24px_rgba(0,255,136,0.3)]'
-                          : 'border-white/10 bg-[#050914]/90 hover:border-[#00FF88]/50 hover:bg-[#091124]'
-                      }`}
-                    >
-                      <div className="relative overflow-hidden rounded-md shadow-md transition-transform duration-300 group-hover:scale-110">
-                        <img
-                          src={`https://flagcdn.com/w80/${reg.country_code.toLowerCase()}.png`}
-                          alt={reg.country}
-                          className="h-9 w-14 object-cover"
-                        />
-                      </div>
-                      <span
-                        className={`line-clamp-1 text-xs font-extrabold ${
-                          isSelected ? 'text-[#00FF88]' : 'text-slate-200 group-hover:text-white'
-                        }`}
-                      >
-                        {reg.country}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {regulationsStatus === 'loading' ? (
+                <p role="status" className="mt-4 text-sm text-slate-300">{dict.regulations.loading}</p>
+              ) : regulationsStatus === 'error' ? (
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <p role="alert" className="text-sm text-amber-200">{dict.regulations.error}</p>
+                  <button type="button" onClick={loadRegulations} className="rounded-lg border border-white/20 px-3 py-2 text-xs font-bold text-white hover:border-[#00FF88]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88]">
+                    {dict.common.retry}
+                  </button>
+                </div>
+              ) : regulations.length === 0 ? (
+                <p role="status" className="mt-4 max-w-2xl text-sm text-slate-300">{dict.regulations.empty}</p>
+              ) : (
+                <>
+                  <p className="mt-1 max-w-2xl text-sm text-slate-300">{dict.regulations.selectCountry}</p>
+                  <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                    {regulations.map((reg) => {
+                      const isSelected = selectedCountryReg === reg.country;
+                      return (
+                        <button
+                          key={reg.id}
+                          onClick={() => setSelectedCountryReg(reg.country)}
+                          className={`group flex flex-col items-center justify-center gap-2 rounded-2xl border p-3.5 text-center transition-all duration-300 hover:-translate-y-1 ${
+                            isSelected
+                              ? 'scale-[1.03] border-[#00FF88] bg-gradient-to-b from-[#00FF88]/20 to-[#050914] shadow-[0_0_24px_rgba(0,255,136,0.3)]'
+                              : 'border-white/10 bg-[#050914]/90 hover:border-[#00FF88]/50 hover:bg-[#091124]'
+                          }`}
+                        >
+                          <div className="relative overflow-hidden rounded-md shadow-md transition-transform duration-300 group-hover:scale-110">
+                            <img
+                              src={`https://flagcdn.com/w80/${reg.country_code.toLowerCase()}.png`}
+                              alt={reg.country}
+                              className="h-9 w-14 object-cover"
+                            />
+                          </div>
+                          <span
+                            className={`line-clamp-1 text-xs font-extrabold ${
+                              isSelected ? 'text-[#00FF88]' : 'text-slate-200 group-hover:text-white'
+                            }`}
+                          >
+                            {reg.country}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
-            {activeRegulation && (
+            {regulationsStatus === 'ready' && activeRegulation && (
               <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center gap-4">
@@ -3756,7 +3878,7 @@ export default function NebulaFlyHome() {
                               {post.titulo}
                             </h3>
                             <p className="mt-1 text-xs text-slate-400">
-                              Por <span className="text-slate-200">{post.pilots?.nombre_piloto}</span>{' '}
+                              {translateUi("Por ")}<span className="text-slate-200">{post.pilots?.nombre_piloto}</span>{' '}
                               · {post.drone_usado}
                             </p>
                             {post.spot_nombre && (
@@ -3784,26 +3906,24 @@ export default function NebulaFlyHome() {
             )}
           </section>
         )}
+        </div>
       </main>
 
       {/* BARRA TÁCTIL INFERIOR EN MÓVIL (4 ACCESOS + MENÚ "MÁS") */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#050914]/95 backdrop-blur-xl px-2 py-2">
         <div className="grid grid-cols-5 items-center gap-1">
-          {[
+          {([
             { id: 'freestyle', label: dict.nav.mobileLeague, icon: Flame },
             { id: 'spots', label: dict.nav.spots, icon: MapPin },
             { id: 'weather', label: dict.nav.weather, icon: CloudSun },
             { id: 'tools', label: dict.nav.mobileField, icon: Zap },
-          ].map((item) => {
+          ] as const).map((item) => {
             const IconC = item.icon;
-            const active = mode === item.id && !mobileMoreOpen;
+            const active = !adminOpen && mode === item.id && !mobileMoreOpen;
             return (
               <button
                 key={item.id}
-                onClick={() => {
-                  setMode(item.id as any);
-                  setMobileMoreOpen(false);
-                }}
+                onClick={() => navigateToModule(item.id)}
                 className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-extrabold transition-all ${
                   active
                     ? 'text-[#00FF88] bg-[#00FF88]/10'
@@ -3821,7 +3941,7 @@ export default function NebulaFlyHome() {
             onClick={() => setMobileMoreOpen((prev) => !prev)}
             className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-extrabold transition-all ${
               mobileMoreOpen ||
-              ['cinematic', 'community', 'regulations', 'workshop'].includes(mode)
+              (!adminOpen && ['cinematic', 'community', 'regulations', 'workshop'].includes(mode))
                 ? 'text-[#00FF88] bg-[#00FF88]/10'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -3855,21 +3975,18 @@ export default function NebulaFlyHome() {
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              {[
+              {([
                 { id: 'cinematic', label: dict.nav.cinematic, desc: dict.moreMenu.cinematicDesc, icon: Film },
                 { id: 'community', label: dict.nav.community, desc: dict.moreMenu.communityDesc, icon: Video },
                 { id: 'regulations', label: dict.nav.regulations, desc: dict.moreMenu.regulationsDesc, icon: Scale },
                 { id: 'workshop', label: dict.nav.workshop, desc: dict.moreMenu.workshopDesc, icon: Wrench },
-              ].map((item) => {
+              ] as const).map((item) => {
                 const IconC = item.icon;
-                const active = mode === item.id;
+                const active = !adminOpen && mode === item.id;
                 return (
                   <button
                     key={item.id}
-                    onClick={() => {
-                      setMode(item.id as any);
-                      setMobileMoreOpen(false);
-                    }}
+                    onClick={() => navigateToModule(item.id)}
                     className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-all ${
                       active
                         ? 'bg-[#00FF88]/15 border-[#00FF88] text-white'
@@ -3918,8 +4035,7 @@ export default function NebulaFlyHome() {
                     {sortedPilotsIrl[0]?.id === inspectedPilot.id &&
                       inspectedPilot.xp_total > 0 && (
                         <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-2 py-0.5 text-[10px] font-black text-black">
-                          <Crown className="h-3 w-3" /> #1 LÍDER IRL
-                        </span>
+                          <Crown className="h-3 w-3" /> {translateUi("#1 LÍDER IRL")}</span>
                       )}
                   </div>
                   <h3 className="mt-1 text-2xl font-black text-white">
@@ -3964,13 +4080,14 @@ export default function NebulaFlyHome() {
                       simPos || 1,
                       irlList.length,
                       simList.length,
-                      topTricks
+                      topTricks,
+                      translateUi
                     );
                   }}
                   className="flex items-center gap-1 rounded-xl border border-cyan-400/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-900/50"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Story 9:16 Pro
+                  {translateUi("Historia 9:16 Pro")}
                 </button>
 
                 {currentPilot?.id === inspectedPilot.id && (
@@ -3979,7 +4096,7 @@ export default function NebulaFlyHome() {
                     className="flex items-center gap-1 rounded-xl border border-[#00FF88]/40 bg-[#00FF88]/15 px-3 py-1.5 text-xs font-bold text-[#00FF88] hover:bg-[#00FF88] hover:text-[#050914]"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
-                    {isEditingProfile ? 'Cancelar' : 'Editar Perfil'}
+                    {isEditingProfile ? translateUi("Cancelar") : translateUi("Editar Perfil")}
                   </button>
                 )}
                 <button
@@ -4046,8 +4163,7 @@ export default function NebulaFlyHome() {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-[#00FF88]/20 px-2.5 py-1 text-xs font-bold text-[#00FF88] hover:bg-[#00FF88]/30"
                     >
-                      <Link2 className="h-3.5 w-3.5" /> Portafolio / Web
-                    </a>
+                      <Link2 className="h-3.5 w-3.5" /> {translateUi("Portafolio / Web")}</a>
                   )}
                 </div>
 
@@ -4065,11 +4181,10 @@ export default function NebulaFlyHome() {
                 className="mt-4 space-y-3 rounded-xl border border-[#00FF88]/35 bg-[#050914] p-4"
               >
                 <p className="text-xs font-extrabold uppercase text-[#00FF88]">
-                  Personalizar Perfil, Tag & Redes Sociales
-                </p>
+                  {translateUi("Personalizar Perfil, Tag & Redes Sociales")}</p>
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <div>
-                    <label className="text-[11px] text-slate-400">Nombre del Piloto</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Nombre del Piloto")}</label>
                     <input
                       type="text"
                       required
@@ -4080,18 +4195,17 @@ export default function NebulaFlyHome() {
                   </div>
                   <div>
                     <label className="text-[11px] text-slate-400">
-                      Tag / Callsign de Piloto (opcional)
-                    </label>
+                      {translateUi("Tag / Callsign de Piloto (opcional)")}</label>
                     <input
                       type="text"
-                      placeholder="Ej. AGNNI_FPV"
+                      placeholder={translateUi("Ej. AGNNI_FPV")}
                       value={editTag}
                       onChange={(e) => setEditTag(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-slate-400">Estilos de Vuelo</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Estilos de Vuelo")}</label>
                     <input
                       type="text"
                       value={editStyles}
@@ -4100,7 +4214,7 @@ export default function NebulaFlyHome() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-slate-400">Flota de Drones</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Flota de Drones")}</label>
                     <input
                       type="text"
                       value={editDrones}
@@ -4109,20 +4223,20 @@ export default function NebulaFlyHome() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] text-slate-400">Gear (Radio / Gafas / Cámara)</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Gear (Radio / Gafas / Cámara)")}</label>
                     <input
                       type="text"
-                      placeholder="Ej. Boxer ELRS · Goggles 3 · O4 Pro"
+                      placeholder={translateUi("Ej. Boxer ELRS · Goggles 3 · O4 Pro")}
                       value={editGear}
                       onChange={(e) => setEditGear(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] text-slate-400">Bio corta / Lema</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Bio corta / Lema")}</label>
                     <input
                       type="text"
-                      placeholder="Piloto freestyle y cinemático..."
+                      placeholder={translateUi("Piloto freestyle y cinemático...")}
                       value={editBio}
                       onChange={(e) => setEditBio(e.target.value)}
                       className="mt-1 w-full rounded-lg border border-white/15 bg-[#091124] px-3 py-1.5 text-xs text-white"
@@ -4130,8 +4244,7 @@ export default function NebulaFlyHome() {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-[11px] text-slate-400">
-                      Link Directo de Foto (Cloudinary, Imgur, Discord...)
-                    </label>
+                      {translateUi("Link Directo de Foto (Cloudinary, Imgur, Discord...)")}</label>
                     <input
                       type="url"
                       placeholder="https://..."
@@ -4181,7 +4294,7 @@ export default function NebulaFlyHome() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="text-[11px] text-slate-400">Página Web / Portafolio URL</label>
+                    <label className="text-[11px] text-slate-400">{translateUi("Página Web / Portafolio URL")}</label>
                     <input
                       type="url"
                       placeholder="https://..."
@@ -4197,7 +4310,7 @@ export default function NebulaFlyHome() {
                   className="flex items-center gap-1.5 rounded-lg bg-[#00FF88] px-4 py-2 text-xs font-extrabold text-[#050914]"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {savingProfile ? 'Guardando...' : 'Guardar Cambios del Perfil'}
+                  {savingProfile ? translateUi("Guardando...") : translateUi("Guardar Cambios del Perfil")}
                 </button>
               </form>
             )}
@@ -4256,8 +4369,7 @@ export default function NebulaFlyHome() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-extrabold uppercase text-[#00FF88]">
-                          🔥 Campo Real (IRL)
-                        </span>
+                          {translateUi("🔥 Campo Real (IRL)")}</span>
                         <span
                           className={`rounded border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
                             TIER_STYLES[irlRank.name] || TIER_STYLES.Bronze
@@ -4270,8 +4382,7 @@ export default function NebulaFlyHome() {
                         {irlXp.toLocaleString()} <span className="text-xs text-[#00FF88]">XP</span>
                       </p>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        {irlDoneCount} / 60 retos · ❤️ {totalLikesReceived} votos
-                      </p>
+                        {irlDoneCount} {translateUi("/ 60 retos · ❤️ ")}{totalLikesReceived} {translateUi("votos")}</p>
                     </div>
 
                     <div
@@ -4284,8 +4395,7 @@ export default function NebulaFlyHome() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-extrabold uppercase text-cyan-300">
-                          🎮 Simulador FPV (SIM)
-                        </span>
+                          {translateUi("🎮 Simulador FPV (SIM)")}</span>
                         <span
                           className={`rounded border px-2 py-0.5 text-[10px] font-extrabold uppercase ${
                             TIER_STYLES[simRank.name] || TIER_STYLES.Bronze
@@ -4297,7 +4407,7 @@ export default function NebulaFlyHome() {
                       <p className="mt-2 text-2xl font-black text-white">
                         {simXp.toLocaleString()} <span className="text-xs text-cyan-300">XP</span>
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-400">{simDoneCount} / 60 retos</p>
+                      <p className="mt-0.5 text-xs text-slate-400">{simDoneCount} {translateUi("/ 60 retos")}</p>
                     </div>
                   </div>
 
@@ -4311,7 +4421,7 @@ export default function NebulaFlyHome() {
                       }`}
                     >
                       <p className="text-[11px] text-slate-400">
-                        Retos {profileLeagueView.toUpperCase()}
+                        {translateUi("Retos ")}{profileLeagueView.toUpperCase()}
                       </p>
                       <p className="mt-1 text-lg font-black text-[#00FF88]">
                         {completedChallengesList.length} / {activeModalChallenges.length}
@@ -4326,7 +4436,7 @@ export default function NebulaFlyHome() {
                           : 'border-white/10 bg-[#050914] hover:border-white/25'
                       }`}
                     >
-                      <p className="text-[11px] text-slate-400">Spots Subidos</p>
+                      <p className="text-[11px] text-slate-400">{translateUi("Spots Subidos")}</p>
                       <p className="mt-1 text-lg font-black text-cyan-400">{pilotSpotsList.length}</p>
                     </button>
 
@@ -4338,7 +4448,7 @@ export default function NebulaFlyHome() {
                           : 'border-white/10 bg-[#050914] hover:border-white/25'
                       }`}
                     >
-                      <p className="text-[11px] text-slate-400">Videos Compartidos</p>
+                      <p className="text-[11px] text-slate-400">{translateUi("Videos Compartidos")}</p>
                       <p className="mt-1 text-lg font-black text-violet-400">
                         {pilotVideosList.length}
                       </p>
@@ -4355,7 +4465,7 @@ export default function NebulaFlyHome() {
                           }`}
                         >
                           <p className="text-[11px] text-slate-400">
-                            🔒 Pendientes ({profileLeagueView.toUpperCase()})
+                            {translateUi("🔒 Pendientes (")}{profileLeagueView.toUpperCase()})
                           </p>
                           <p className="mt-1 text-lg font-black text-slate-200">
                             {pendingCatalogList.length}
@@ -4370,7 +4480,7 @@ export default function NebulaFlyHome() {
                               : 'border-white/10 bg-[#050914] hover:border-white/25'
                           }`}
                         >
-                          <p className="text-[11px] text-slate-400">🔒 Enviados a Evaluar</p>
+                          <p className="text-[11px] text-slate-400">{translateUi("🔒 Enviados a Evaluar")}</p>
                           <p className="mt-1 text-lg font-black text-amber-400">
                             {pendingSubs.length}
                           </p>
@@ -4384,7 +4494,7 @@ export default function NebulaFlyHome() {
                               : 'border-white/10 bg-[#050914] hover:border-white/25'
                           }`}
                         >
-                          <p className="text-[11px] text-slate-400">🔒 Spots Favoritos</p>
+                          <p className="text-[11px] text-slate-400">{translateUi("🔒 Spots Favoritos")}</p>
                           <p className="mt-1 text-lg font-black text-amber-300">
                             {pilotFavSpotsList.length}
                           </p>
@@ -4398,17 +4508,15 @@ export default function NebulaFlyHome() {
                       <div>
                         <div className="mb-2.5 flex items-center justify-between">
                           <h4 className="text-xs font-extrabold uppercase text-[#00FF88]">
-                            Ejercicios Completados {profileLeagueView.toUpperCase()} (
+                            {translateUi("Ejercicios Completados ")}{profileLeagueView.toUpperCase()} (
                             {completedChallengesList.length})
                           </h4>
                           <span className="text-[10px] text-slate-400">
-                            Toca uno para verlo en el Catálogo →
-                          </span>
+                            {translateUi("Toca uno para verlo en el Catálogo →")}</span>
                         </div>
                         {completedChallengesList.length === 0 ? (
                           <p className="text-xs text-slate-400">
-                            Aún no tienes ejercicios completados en esta modalidad.
-                          </p>
+                            {translateUi("Aún no tienes ejercicios completados en esta modalidad.")}</p>
                         ) : (
                           <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                             {completedChallengesList.map((c) => {
@@ -4448,12 +4556,11 @@ export default function NebulaFlyHome() {
                       <div>
                         <div className="mb-2.5 flex items-center justify-between">
                           <h4 className="text-xs font-extrabold uppercase text-slate-300">
-                            Ejercicios Pendientes {profileLeagueView.toUpperCase()} (
+                            {translateUi("Ejercicios Pendientes ")}{profileLeagueView.toUpperCase()} (
                             {pendingCatalogList.length})
                           </h4>
                           <span className="text-[10px] text-slate-400">
-                            Toca uno para practicarlo / entregarlo →
-                          </span>
+                            {translateUi("Toca uno para practicarlo / entregarlo →")}</span>
                         </div>
                         <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                           {pendingCatalogList.map((c) => {
@@ -4491,10 +4598,10 @@ export default function NebulaFlyHome() {
                     {isOwnProfile && profileDetailTab === 'in_review' && (
                       <div>
                         <h4 className="mb-2.5 text-xs font-extrabold uppercase text-amber-400">
-                          Entregas en Revisión por Admin ({pendingSubs.length})
+                          {translateUi("Entregas en Revisión por Admin (")}{pendingSubs.length})
                         </h4>
                         {pendingSubs.length === 0 ? (
-                          <p className="text-xs text-slate-400">No tienes clips pendientes de revisión.</p>
+                          <p className="text-xs text-slate-400">{translateUi("No tienes clips pendientes de revisión.")}</p>
                         ) : (
                           <div className="space-y-1.5">
                             {pendingSubs.map((s) => {
@@ -4507,7 +4614,7 @@ export default function NebulaFlyHome() {
                                   <span>
                                     {s.challenge_id} · {ch?.truco}
                                   </span>
-                                  <span className="text-amber-300">En revisión</span>
+                                  <span className="text-amber-300">{translateUi("En revisión")}</span>
                                 </div>
                               );
                             })}
@@ -4519,10 +4626,10 @@ export default function NebulaFlyHome() {
                     {profileDetailTab === 'spots' && (
                       <div>
                         <h4 className="mb-2.5 text-xs font-extrabold uppercase text-cyan-400">
-                          Spots Subidos por {inspectedPilot.nombre_piloto} ({pilotSpotsList.length})
+                          {translateUi("Spots Subidos por ")}{inspectedPilot.nombre_piloto} ({pilotSpotsList.length})
                         </h4>
                         {pilotSpotsList.length === 0 ? (
-                          <p className="text-xs text-slate-400">Aún no ha registrado spots en el mapa.</p>
+                          <p className="text-xs text-slate-400">{translateUi("Aún no ha registrado spots en el mapa.")}</p>
                         ) : (
                           <div className="space-y-1.5">
                             {pilotSpotsList.map((sp) => (
@@ -4544,12 +4651,11 @@ export default function NebulaFlyHome() {
                     {isOwnProfile && profileDetailTab === 'favorites' && (
                       <div>
                         <h4 className="mb-2.5 text-xs font-extrabold uppercase text-amber-300">
-                          Mis Spots Favoritos / Por Visitar ({pilotFavSpotsList.length})
+                          {translateUi("Mis Spots Favoritos / Por Visitar (")}{pilotFavSpotsList.length})
                         </h4>
                         {pilotFavSpotsList.length === 0 ? (
                           <p className="text-xs text-slate-400">
-                            Marca spots con el ícono de marcador en la pestaña Spots para guardarlos aquí.
-                          </p>
+                            {translateUi("Marca spots con el ícono de marcador en la pestaña Spots para guardarlos aquí.")}</p>
                         ) : (
                           <div className="space-y-1.5">
                             {pilotFavSpotsList.map((sp) => (
@@ -4571,10 +4677,10 @@ export default function NebulaFlyHome() {
                     {profileDetailTab === 'videos' && (
                       <div>
                         <h4 className="mb-2.5 text-xs font-extrabold uppercase text-violet-400">
-                          Videos Compartidos ({pilotVideosList.length})
+                          {translateUi("Videos Compartidos (")}{pilotVideosList.length})
                         </h4>
                         {pilotVideosList.length === 0 ? (
-                          <p className="text-xs text-slate-400">Aún no ha compartido videos.</p>
+                          <p className="text-xs text-slate-400">{translateUi("Aún no ha compartido videos.")}</p>
                         ) : (
                           <div className="space-y-1.5">
                             {pilotVideosList.map((v) => (
@@ -4600,22 +4706,13 @@ export default function NebulaFlyHome() {
         </div>
       )}
 
-      {generatedCode && currentPilot?.role === 'admin' && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#091124] p-6 text-white space-y-3">
-            <p>{authText.generated}</p><p className="break-all font-mono select-all">{generatedCode}</p>
-            <button className="mr-4 text-emerald-300" onClick={async () => { try { await navigator.clipboard.writeText(generatedCode); alert(authText.copied); } catch { alert(authText.failure); } }}>{authText.copy}</button>
-            <button onClick={() => setGeneratedCode('')}>{authText.dismiss}</button>
-          </div>
-        </div>
-      )}
       {showAuthModal && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="animate-hud-enter w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-extrabold text-white">{profileRequired ? authText.complete : authText.title}</h3>
               <LanguageSelector />
-              <button disabled={authLoading} onClick={() => { setShowAuthModal(false); setClaimCode(''); }} className="text-slate-400"><X className="h-5 w-5" /></button>
+              <button aria-label={authText.dismiss} disabled={authLoading} onClick={() => { setShowAuthModal(false); setClaimCode(''); }} className="text-slate-400"><X className="h-5 w-5" /></button>
             </div>
             {!profileRequired && <div className="mt-4 grid grid-cols-3 rounded-xl bg-[#050914] p-1">
               {(['login', 'register', 'reset'] as const).map(tab => <button key={tab} disabled={authLoading} onClick={() => { setAuthTab(tab); setAuthError(''); setAuthSuccess(''); }} className={`rounded-lg py-1.5 text-xs font-bold ${authTab === tab ? 'bg-[#00FF88] text-[#050914]' : 'text-slate-400'}`}>{authText[tab]}</button>)}
@@ -4626,8 +4723,12 @@ export default function NebulaFlyHome() {
                 <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" />
                 {authTab !== 'reset' && <><label className="text-xs text-slate-400">{authText.password}</label><input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" /></>}
               </> : <>
-                <select disabled={authLoading} value={recoveringPilot ? 'recover' : 'new'} onChange={e => { setRecoveringPilot(e.target.value === 'recover'); setClaimCode(''); setAuthError(''); }} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white"><option value="new">{authText.new}</option><option value="recover">{authText.recover}</option></select>
-                {recoveringPilot ? <input type="text" required minLength={64} maxLength={64} pattern="[0-9a-fA-F]{64}" autoComplete="off" spellCheck={false} placeholder={authText.code} value={claimCode} onChange={e => setClaimCode(e.target.value.trim())} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" /> : (
+                <select aria-label={authText.complete} disabled={authLoading} value={profileAction} onChange={e => { setProfileAction(e.target.value as typeof profileAction); setClaimCode(''); setHistoricalPilotId(''); setAuthError(''); setAuthSuccess(''); }} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white"><option value="new">{authText.new}</option><option value="request">{translateUi('Solicitar recuperación de perfil')}</option><option value="recover">{authText.recover}</option></select>
+                {profileAction === 'request' ? (
+                  <label className="block text-xs text-slate-400">{translateUi('Identificador histórico del piloto')}
+                    <input type="text" required maxLength={80} autoComplete="off" value={historicalPilotId} onChange={e => setHistoricalPilotId(e.target.value)} className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" />
+                  </label>
+                ) : profileAction === 'recover' ? <input type="text" required minLength={64} maxLength={64} pattern="[0-9a-fA-F]{64}" autoComplete="off" spellCheck={false} placeholder={authText.code} value={claimCode} onChange={e => setClaimCode(e.target.value.trim())} className="w-full rounded-xl border border-white/15 bg-[#050914] p-2 text-white" /> : (
                     <div className="space-y-2 rounded-xl border border-white/10 bg-[#050914] p-3">
                       <input
                         type="text"
@@ -4676,14 +4777,14 @@ export default function NebulaFlyHome() {
           <div className="w-full max-w-sm rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6">
             <div className="flex items-center gap-2 text-[#00FF88]">
               <KeyRound className="h-5 w-5" />
-              <h3 className="text-base font-extrabold text-white">Nueva Contraseña</h3>
+              <h3 className="text-base font-extrabold text-white">{translateUi("Nueva Contraseña")}</h3>
             </div>
             <form onSubmit={handleConfirmNewPassword} className="mt-4 space-y-3">
               <input
                 type="password"
                 required
                 minLength={6}
-                placeholder="Escribe tu nueva contraseña (mín. 6 caracteres)"
+                placeholder={translateUi("Escribe tu nueva contraseña (mín. 6 caracteres)")}
                 value={newPasswordInput}
                 onChange={(e) => setNewPasswordInput(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4692,8 +4793,7 @@ export default function NebulaFlyHome() {
                 type="submit"
                 className="w-full rounded-xl bg-[#00FF88] py-2 text-xs font-extrabold text-[#050914]"
               >
-                Guardar Nueva Contraseña
-              </button>
+                {translateUi("Guardar Nueva Contraseña")}</button>
             </form>
           </div>
         </div>
@@ -4720,8 +4820,7 @@ export default function NebulaFlyHome() {
             <form onSubmit={handleChallengeSubmit} className="mt-4 space-y-3">
               <div>
                 <label className="text-xs text-slate-300">
-                  Link del Clip (YouTube, Instagram Reel o Google Drive)
-                </label>
+                  {translateUi("Link del Clip (YouTube, Instagram Reel o Google Drive)")}</label>
                 <input
                   type="url"
                   required
@@ -4732,12 +4831,12 @@ export default function NebulaFlyHome() {
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-300">Notas para el Admin (opcional)</label>
+                <label className="text-xs text-slate-300">{translateUi("Notas para el Admin (opcional)")}</label>
                 <input
                   type="text"
                   value={clipNotes}
                   onChange={(e) => setClipNotes(e.target.value)}
-                  placeholder="Ej. Grabado en 5” con GoPro Hero 11"
+                  placeholder={translateUi("Ej. Grabado en 5” con GoPro Hero 11")}
                   className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
                 />
               </div>
@@ -4746,7 +4845,7 @@ export default function NebulaFlyHome() {
                 disabled={submitting}
                 className="w-full rounded-xl bg-[#00FF88] py-2.5 text-sm font-extrabold text-[#050914] hover:bg-[#33ff9f]"
               >
-                {submitting ? 'Enviando...' : 'Enviar Clip a Evaluación'}
+                {submitting ? translateUi("Enviando...") : translateUi("Enviar Clip a Evaluación")}
               </button>
             </form>
           </div>
@@ -4759,7 +4858,7 @@ export default function NebulaFlyHome() {
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#00FF88]/30 bg-[#091124] p-6">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-white">
-                {editingSpotId ? 'Editar Spot FPV' : 'Registrar Nuevo Spot FPV'}
+                {editingSpotId ? translateUi("Editar Spot FPV") : translateUi("Registrar Nuevo Spot FPV")}
               </h3>
               <button
                 onClick={() => {
@@ -4773,15 +4872,14 @@ export default function NebulaFlyHome() {
             </div>
             {selectedCoords && (
               <p className="mt-1 text-xs text-[#00FF88]">
-                📍 Coordenadas: {selectedCoords.lat}, {selectedCoords.lng} (haz clic en el mapa si deseas mover el pin)
-              </p>
+                {translateUi("📍 Coordenadas: ")}{selectedCoords.lat}, {selectedCoords.lng} {translateUi("(haz clic en el mapa si deseas mover el pin)")}</p>
             )}
 
             <form onSubmit={handleSaveSpot} className="mt-4 space-y-3">
               <input
                 type="text"
                 required
-                placeholder="Nombre del Spot (ej. Ex-Hacienda / Parque La Marquesa)"
+                placeholder={translateUi("Nombre del Spot (ej. Ex-Hacienda / Parque La Marquesa)")}
                 value={spotName}
                 onChange={(e) => setSpotName(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
@@ -4790,7 +4888,7 @@ export default function NebulaFlyHome() {
                 <input
                   type="text"
                   required
-                  placeholder="País (ej. México)"
+                  placeholder={translateUi("País (ej. México)")}
                   value={spotCountry}
                   onChange={(e) => setSpotCountry(e.target.value)}
                   className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4798,14 +4896,14 @@ export default function NebulaFlyHome() {
                 <input
                   type="text"
                   required
-                  placeholder="Estado / Región"
+                  placeholder={translateUi("Estado / Región")}
                   value={spotCity}
                   onChange={(e) => setSpotCity(e.target.value)}
                   className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
                 />
                 <input
                   type="text"
-                  placeholder="Municipio / Alcaldía"
+                  placeholder={translateUi("Municipio / Alcaldía")}
                   value={spotMunicipio}
                   onChange={(e) => setSpotMunicipio(e.target.value)}
                   className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4814,68 +4912,68 @@ export default function NebulaFlyHome() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[11px] text-slate-400">Modalidad de Vuelo</label>
+                  <label className="text-[11px] text-slate-400">{translateUi("Modalidad de Vuelo")}</label>
                   <select
                     value={spotType}
                     onChange={(e) => setSpotType(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
                   >
-                    <option value="Freestyle / Bando">Freestyle / Bando</option>
-                    <option value="Cinemático / Montaña">Cinemático / Montaña</option>
-                    <option value="Parque / Práctica">Parque / Práctica</option>
-                    <option value="Tiny Whoop / Indoor">Tiny Whoop / Indoor</option>
+                    <option value="Freestyle / Bando">{translateUi("Freestyle / Edificio abandonado")}</option>
+                    <option value="Cinemático / Montaña">{translateUi("Cinemático / Montaña")}</option>
+                    <option value="Parque / Práctica">{translateUi("Parque / Práctica")}</option>
+                    <option value="Tiny Whoop / Indoor">{translateUi("Tiny Whoop / Interiores")}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-400">Nivel de Riesgo</label>
+                  <label className="text-[11px] text-slate-400">{translateUi("Nivel de Riesgo")}</label>
                   <select
                     value={spotRisk}
                     onChange={(e) => setSpotRisk(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
                   >
-                    <option value="Bajo">Riesgo Bajo</option>
-                    <option value="Medio">Riesgo Medio</option>
-                    <option value="Alto">Riesgo Alto</option>
+                    <option value="Bajo">{translateUi("Riesgo Bajo")}</option>
+                    <option value="Medio">{translateUi("Riesgo Medio")}</option>
+                    <option value="Alto">{translateUi("Riesgo Alto")}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[11px] text-slate-400">Tipo de Acceso</label>
+                  <label className="text-[11px] text-slate-400">{translateUi("Tipo de Acceso")}</label>
                   <select
                     value={spotAccess}
                     onChange={(e) => setSpotAccess(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-2.5 py-2 text-xs text-white"
                   >
-                    <option value="Libre / Público">Libre / Público</option>
-                    <option value="Con Permiso">Con Permiso</option>
-                    <option value="Discreto / Bando">Discreto / Bando</option>
+                    <option value="Libre / Público">{translateUi("Libre / Público")}</option>
+                    <option value="Con Permiso">{translateUi("Con Permiso")}</option>
+                    <option value="Discreto / Bando">{translateUi("Discreto / Bando")}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-400">Interferencia RF</label>
+                  <label className="text-[11px] text-slate-400">{translateUi("Interferencia RF")}</label>
                   <select
                     value={spotRf}
                     onChange={(e) => setSpotRf(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-2.5 py-2 text-xs text-white"
                   >
-                    <option value="Limpia (Baja)">Limpia (Baja)</option>
-                    <option value="Moderada">Moderada</option>
-                    <option value="Alta (WiFi/Antenas)">Alta (Antenas)</option>
+                    <option value="Limpia (Baja)">{translateUi("Limpia (Baja)")}</option>
+                    <option value="Moderada">{translateUi("Moderada")}</option>
+                    <option value="Alta (WiFi/Antenas)">{translateUi("Alta (Antenas)")}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-[11px] text-slate-400">Mejor Horario</label>
+                  <label className="text-[11px] text-slate-400">{translateUi("Mejor Horario")}</label>
                   <select
                     value={spotSchedule}
                     onChange={(e) => setSpotSchedule(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-white/15 bg-[#050914] px-2.5 py-2 text-xs text-white"
                   >
-                    <option value="Cualquier hora">Cualquier hora</option>
-                    <option value="Mañana (7am-11am)">Mañana (7-11am)</option>
-                    <option value="Atardecer / Golden Hour">Golden Hour</option>
-                    <option value="Fines de semana">Fines de semana</option>
+                    <option value="Cualquier hora">{translateUi("Cualquier hora")}</option>
+                    <option value="Mañana (7am-11am)">{translateUi("Mañana (7-11am)")}</option>
+                    <option value="Atardecer / Golden Hour">{translateUi("Hora dorada")}</option>
+                    <option value="Fines de semana">{translateUi("Fines de semana")}</option>
                   </select>
                 </div>
               </div>
@@ -4883,7 +4981,7 @@ export default function NebulaFlyHome() {
               <textarea
                 required
                 rows={3}
-                placeholder="Describe el spot, obstáculos, seguridad, dónde estacionar y tips de VTX..."
+                placeholder={translateUi("Describe el spot, obstáculos, seguridad, dónde estacionar y tips de VTX...")}
                 value={spotDesc}
                 onChange={(e) => setSpotDesc(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4892,7 +4990,7 @@ export default function NebulaFlyHome() {
                 type="submit"
                 className="w-full rounded-xl bg-[#00FF88] py-2.5 text-sm font-extrabold text-[#050914] hover:bg-[#33ff9f]"
               >
-                {editingSpotId ? 'Guardar Cambios del Spot' : 'Publicar Spot en el Mapa'}
+                {editingSpotId ? translateUi("Guardar Cambios del Spot") : translateUi("Publicar Spot en el Mapa")}
               </button>
             </form>
           </div>
@@ -4906,8 +5004,8 @@ export default function NebulaFlyHome() {
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-extrabold text-white">
                 {videoSectionType === 'cinematic'
-                  ? 'Enviar Video a Vitrina Cinemática'
-                  : 'Compartir Video en Comunidad'}
+                  ? translateUi("Enviar Video a Vitrina Cinemática")
+                  : translateUi("Compartir Video en Comunidad")}
               </h3>
               <button
                 onClick={() => setShowVideoModal(false)}
@@ -4917,14 +5015,13 @@ export default function NebulaFlyHome() {
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-400">
-              Tu publicación pasará por aprobación rápida de un Admin antes de hacerse pública.
-            </p>
+              {translateUi("Tu publicación pasará por aprobación rápida de un Admin antes de hacerse pública.")}</p>
 
             <form onSubmit={handleCreateVideoPost} className="mt-4 space-y-3">
               <input
                 type="text"
                 required
-                placeholder="Título del vuelo o sesión"
+                placeholder={translateUi("Título del vuelo o sesión")}
                 value={cineTitle}
                 onChange={(e) => setCineTitle(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
@@ -4932,7 +5029,7 @@ export default function NebulaFlyHome() {
               <input
                 type="url"
                 required
-                placeholder="Link de YouTube, Instagram Reel o Drive"
+                placeholder={translateUi("Link de YouTube, Instagram Reel o Drive")}
                 value={cineUrl}
                 onChange={(e) => setCineUrl(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-sm text-white"
@@ -4945,24 +5042,24 @@ export default function NebulaFlyHome() {
                 >
                   {videoSectionType === 'cinematic' ? (
                     <>
-                      <option value="Montaña & Naturaleza">Montaña & Naturaleza</option>
-                      <option value="Chase & Acción">Chase & Acción</option>
-                      <option value="Long Range">Long Range</option>
-                      <option value="Cinewhoop Comercial">Cinewhoop Comercial</option>
+                      <option value="Montaña & Naturaleza">{translateUi("Montaña & Naturaleza")}</option>
+                      <option value="Chase & Acción">{translateUi("Chase & Acción")}</option>
+                      <option value="Long Range">{translateUi("Vuelo de largo alcance")}</option>
+                      <option value="Cinewhoop Comercial">{translateUi("Cinewhoop Comercial")}</option>
                     </>
                   ) : (
                     <>
-                      <option value="Sesión en Spot">Sesión en Spot</option>
-                      <option value="Freestyle Raw">Freestyle Raw</option>
-                      <option value="Crash & Rescate">Crash & Rescate</option>
-                      <option value="Review / Setup">Review / Setup</option>
+                      <option value="Sesión en Spot">{translateUi("Sesión en Spot")}</option>
+                      <option value="Freestyle Raw">{translateUi("Freestyle sin editar")}</option>
+                      <option value="Crash & Rescate">{translateUi("Crash & Rescate")}</option>
+                      <option value="Review / Setup">{translateUi("Reseña / Configuración")}</option>
                     </>
                   )}
                 </select>
                 <input
                   type="text"
                   required
-                  placeholder="Drone (ej. 5” O3 / Avata 2)"
+                  placeholder={translateUi("Drone (ej. 5” O3 / Avata 2)")}
                   value={cineDrone}
                   onChange={(e) => setCineDrone(e.target.value)}
                   className="rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4970,7 +5067,7 @@ export default function NebulaFlyHome() {
               </div>
               <input
                 type="text"
-                placeholder="Nombre del Spot (opcional)"
+                placeholder={translateUi("Nombre del Spot (opcional)")}
                 value={cineSpot}
                 onChange={(e) => setCineSpot(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-[#050914] px-3 py-2 text-xs text-white"
@@ -4979,8 +5076,7 @@ export default function NebulaFlyHome() {
                 type="submit"
                 className="w-full rounded-xl bg-[#00FF88] py-2.5 text-sm font-extrabold text-[#050914] hover:bg-[#33ff9f]"
               >
-                Enviar a Revisión de Admin
-              </button>
+                {translateUi("Enviar a Revisión de Admin")}</button>
             </form>
           </div>
         </div>

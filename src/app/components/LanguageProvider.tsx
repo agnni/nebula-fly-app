@@ -1,6 +1,18 @@
 'use client';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { DICT, type Lang } from '../lib/i18n';
+import { EN_INTERFACE_COPY } from '../lib/interfaceCopy';
+
+const interfaceCopy = {
+  es: (source: string) => source,
+  en: (source: string) => {
+    const key = source.trim().replace(/\s+/g, ' ');
+    if (!Object.hasOwn(EN_INTERFACE_COPY, key)) return source;
+    const start = source.length - source.trimStart().length;
+    const end = source.trimEnd().length;
+    return source.slice(0, start) + EN_INTERFACE_COPY[key] + source.slice(end);
+  },
+};
 const KEY = 'nebula-language';
 const LanguageContext = createContext<{lang: Lang; setLang: (lang: Lang) => void} | null>(null);
 export default function LanguageProvider({children}: {children: ReactNode}) {
@@ -21,5 +33,8 @@ export default function LanguageProvider({children}: {children: ReactNode}) {
 export function useLanguage() {
   const context = useContext(LanguageContext);
   if (!context) throw new Error('LanguageProvider is missing');
-  return {...context, dict: DICT[context.lang]};
+  const translateUi = interfaceCopy[context.lang];
+  const formatUi = (source: string, ...values: (string | number)[]) =>
+    translateUi(source).replace(/\{(\d+)\}/g, (token, index: string) => String(values[Number(index)] ?? token));
+  return {...context, dict: DICT[context.lang], translateUi, formatUi};
 }

@@ -294,8 +294,8 @@ export default function VtxCoordinator({
               value={mode}
               onChange={e => setMode(e.target.value)}
             >
-              <option value="standard">Standard</option>
-              <option value="racing">Racing</option>
+              <option value="standard">{t('Estándar', 'Standard')}</option>
+              <option value="racing">{t('Carrera', 'Racing')}</option>
             </select>
           </label>
         )}
