@@ -3,6 +3,8 @@ Geovanni Lima confirmed final functional approval of the full Nebula Fly V2.0 ap
 
 Production closeout for `v2.0.0` on 2026-12-04 verified Academy and service health independently. The owner approved Production sign-in, the historical P001 profile, XP, rank, progress, Admin V2 and Realtime room communication between authorized clients. See [TEST_REPORT.md](TEST_REPORT.md#v2-production-closeout--2026-12-04).
 
+After the official domain transition, the owner confirmed the eight Production Auth checks on `nebulafly.app` and functional Realtime between the two origins. Independent Academy reads and Realtime transport passed from both origins. See [domain transition evidence](TEST_REPORT.md#official-domain-transition--2026-12-04) for the scope of these checks.
+
 | Module | Evidence | Status |
 |---|---|---|
 | Academy Admin | `AcademyAdmin.tsx` | LOCAL CRUD and role checks passed in phase 1.5. The open sector restored after server verification in phase 05, including at 390 px. |

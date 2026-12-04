@@ -97,13 +97,13 @@ The Production candidate was Ready / Staged from `main` at the signed RC2 SHA. V
 
 The two Vercel warnings are duplicate npm notices for an unknown cache-dir setting. The package.json version label also still reads 2.0.0-rc.1 at the signed RC2 SHA. The build succeeded. Track both as non-blocking maintenance items. The private end-of-day report is NEBULA_V2_CIERRE_JORNADA_2026-12-04.md.
 
-### Official domain planning
+### Official domain transition
 
-The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. The domain connection follows the completed V2 migration and Production validation, in its own authorized window. See the [deployment plan](DEPLOYMENT.md#official-domain-after-v2-validation) and [NDCP](NDCP.md#official-domain-transition).
+The owner activated `nebulafly.app` as the official Production domain after V2 migration and Production validation. The owner confirmed all eight Auth tests and functional Realtime between the two origins. `nebula-fly-app.vercel.app` continues serving the same V2 deployment directly as a fallback. See the [deployment plan](DEPLOYMENT.md#official-domain-after-v2-validation), [validation report](TEST_REPORT.md#official-domain-transition--2026-12-04) and [recovery protocol](RECOVERY.md#production-domain-fallback).
 
 ### V2 Production opened
 
-On 2026-12-04 at 14:23:16 Mexico City time, the authorized RC2 deployment from `7318262` opened writes in Production. The temporary guards and auxiliary locks were released. The independent step 60 check confirmed 18 Academy resources, eight regulations, six ranks, 120 challenges, 12 pilots, 173 submissions and zero Storage objects at verification. The first opening rules out step 40. Step 50 is available for separately authorized containment. See `07-Logs/NEBULA_V2_PRODUCTION_FINAL_PREFLIGHT.md` for the opening and post-release checks. Domain connection still requires its own approved window.
+On 2026-12-04 at 14:23:16 Mexico City time, the authorized RC2 deployment from `7318262` opened writes in Production. The temporary guards and auxiliary locks were released. The independent step 60 check confirmed 18 Academy resources, eight regulations, six ranks, 120 challenges, 12 pilots, 173 submissions and zero Storage objects at verification. The first opening rules out step 40. Step 50 is available for separately authorized containment. See `07-Logs/NEBULA_V2_PRODUCTION_FINAL_PREFLIGHT.md` for the opening and post-release checks.
 
 Operational closeout passed. The owner verified sign-in, the historical P001 profile, XP, rank, progress, Admin V2 and room Realtime between authorized clients. Independent HTTP checks passed for the public domain, Academy, pilot reads, Auth health and Storage. Both WebSocket transport checks passed. The closing database check confirmed public writes enabled and zero temporary guards or auxiliary locks. The signed stable tag `v2.0.0` is published on GitHub and points to the deployed SHA `73182623fcf17f359a7b3ecbd4afc9a32d4e3073`. The package metadata at that SHA still reads `2.0.0-rc.1`.
 
@@ -115,6 +115,7 @@ DEV SMTP confirmation and recovery acceptance were completed. The first Producti
 
 ### Next authorized work
 
-- **Domain.** Begin at [step 1 of the domain plan](DEPLOYMENT.md#official-domain-after-v2-validation). Confirm a separately authorized window and inventory the active `nebula-fly-app.vercel.app` alias, Cloudflare DNS, HTTPS and Supabase Auth Production URLs. Confirm the canonical host and the treatment of `www`. Record and approve the rollback settings before assigning the new domain. Keep the previous host usable throughout the transition and verify auth confirmations and password recovery on both origins.
+- **Domain.** Keep `nebula-fly-app.vercel.app` serving V2 as a fallback. Use the [recovery protocol](RECOVERY.md#production-domain-fallback) for routing or Auth regressions. Any future redirect or retirement of the fallback requires separate approval.
+- **Test-account cleanup.** Review the private dependency inventory and obtain approval for the exact identity and records before removal. Preserve P001, all other pilots, their progress and the audit trail. Follow the [cleanup recovery protocol](RECOVERY.md#controlled-test-account-removal).
 - **Credential rotation.** PostgreSQL credential rotation and TLS verification were confirmed before the cutover. Schedule the next rotation as separate authorized maintenance. Inventory privileged PostgreSQL, service and SMTP credentials and affected consumers, verify access after each applicable rotation, and keep secret material in private storage.
 - **Package metadata.** Update `package.json` from `2.0.0-rc.1` in a separately approved development change. The deployed artefact and stable tag remain the evidence of this release.

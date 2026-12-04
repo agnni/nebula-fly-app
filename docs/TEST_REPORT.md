@@ -132,3 +132,16 @@ The exact fast-forward from V1 to signed RC2 succeeded. Vercel reported a succes
 | Stable tag | The SSH signature of `v2.0.0` passed verification. The tag object and its target were verified on GitHub. The target matches Production commit `7318262`. |
 | Recovery point and candidate | Verified all ten SQL checksums for private candidate 04. The final pre-cutover backup passed isolated restoration and SHA-256 verification. All 16 canonical groups and recounted totals matched PROD before opening. |
 | Founder checkpoint | The first attempt stopped before commit on the founder check. Verification after cleanup confirmed V1 integrity outside the separately reconciled Auth change. The revised preflight verified the exact P001 match in console B before the successful cutover. |
+
+## Official domain transition · 2026-12-04
+
+| Check | Result |
+| --- | --- |
+| Primary domain | The owner confirmed desktop and mobile access on `nebulafly.app`. Independent HTTP checks returned 200 over valid TLS and 308 from HTTP to HTTPS on the same host. |
+| Fallback and artefact | `nebula-fly-app.vercel.app` returned 200 directly over valid TLS. Both domains served the same nine JavaScript bundles and referenced Supabase PROD. |
+| Production Auth | The owner reported all eight tests passed, including signup, email confirmation, password recovery, session persistence and administrator access. |
+| Catalogue and cross-origin requests | Both origins passed the browser preflight and read 18 published Academy resources from PROD. |
+| Realtime transport | Supabase accepted a WebSocket with each origin and replied to both heartbeats. The read-only publication check confirmed `spot_sessions` in `supabase_realtime`. |
+| Authenticated room | The owner confirmed that the functional Realtime room test passed between `nebulafly.app` and `nebula-fly-app.vercel.app`. |
+
+The repository review found the previous host in operational documentation. The application uses the current browser origin for password recovery, with no hardcoded dependency on the previous host. The previous host remains a live fallback.

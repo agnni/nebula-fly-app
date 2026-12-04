@@ -29,7 +29,9 @@ The first opening closed the pre-opening SQL rollback path. The private `RUNBOOK
 
 ## Official domain after V2 validation
 
-The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. V2 is live and validated on `nebula-fly-app.vercel.app`. The next checkpoint is approval of a separate domain window and a read-only inventory of current routing, DNS and Production Auth settings. Begin changes after the owner approves the inventory and the rollback plan.
+The owner activated `nebulafly.app` as the official Production domain in a separate window. Cloudflare manages DNS and Vercel serves both HTTPS origins from the existing V2 deployment. The previous domain `nebula-fly-app.vercel.app` remains directly available as a fallback. The owner confirmed eight Production Auth tests and functional cross-domain Realtime. See the [domain transition test report](TEST_REPORT.md#official-domain-transition--2026-12-04).
+
+The following procedure records the domain change controls and applies to any future routing adjustment. Continue serving the previous origin directly until the owner approves a separate redirect or retirement decision.
 
 1. Inventory the existing production domain, Vercel aliases, DNS records and Production Auth URL settings so they can be restored. Confirm the canonical host and whether `www.nebulafly.app` will be supported.
 2. In the domain window, associate the new host with the validated V2 Production deployment in Vercel. Use the DNS records Vercel specifies for that project and preserve unrelated records. Verify public DNS resolution and a valid HTTPS certificate for every host in use before changing canonical redirects or Auth URLs. Verify HTTP redirects to HTTPS. [Vercel domain setup](https://vercel.com/docs/domains/working-with-domains/add-a-domain)

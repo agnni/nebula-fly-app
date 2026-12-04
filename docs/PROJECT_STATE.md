@@ -49,14 +49,14 @@ An initial controlled signup returned an SMTP authentication failure. Confirmati
 
 The owner approved candidate 04 and the restored backup. Remote `main` advanced to signed RC2 `7318262`. The candidate was staged in Production with domain assignment skipped while V1 served the public domain. The owner verified that the candidate read from PROD before separately authorizing the cutover and promotion.
 
-### Official domain acquired
+### Official domain live
 
-The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. Connection is pending a separate authorized phase after V2 migration and Production validation on the existing domain. See [the deployment plan](DEPLOYMENT.md#official-domain-after-v2-validation).
+`nebulafly.app` is the official Production domain, with Cloudflare DNS and Vercel hosting. The owner verified it on desktop and mobile and confirmed eight Production Auth tests and functional Realtime between both origins. `nebula-fly-app.vercel.app` remains operational as a fallback. Both origins serve the same V2 artefact and use Supabase PROD. See the [deployment plan](DEPLOYMENT.md#official-domain-after-v2-validation).
 
 ### V2 live in Production
 
 The signed RC2 deployment at `7318262` is Current on the existing public domain. Production writes opened on 2026-12-04 at 14:23:16 Mexico City time. The independent post-opening SQL checks passed, and the public Academy and Auth health requests returned HTTP 200. The prior-release SQL rollback is unavailable after this opening. Follow the post-opening contingency in the private runbook if needed.
 
-The migration window closed after the owner approved the authenticated Production smoke tests. The database has public writes enabled with zero temporary triggers and auxiliary locks. Independent checks also passed for pilot reads, Storage health and two Realtime WebSocket connections. The signed stable tag `v2.0.0` is published on GitHub and points to the same deployed commit. The domain connection remains a separate phase.
+The migration window closed after the owner approved the authenticated Production smoke tests. The database has public writes enabled with zero temporary triggers and auxiliary locks. Independent checks also passed for pilot reads, Storage health and two Realtime WebSocket connections. The signed stable tag `v2.0.0` is published on GitHub and points to the same deployed commit.
 
-Candidate 04 and the private backups are preserved. The approved recovery point passed isolated restore and verification of all 16 canonical groups before cutover. The remaining work is the [official domain transition](DEPLOYMENT.md#official-domain-after-v2-validation), a separately authorized credential rotation window and a future `package.json` metadata correction. See [handoff](HANDOFF.md#next-authorized-work).
+Candidate 04 and the private backups are preserved. The approved recovery point passed isolated restore and verification of all 16 canonical groups before cutover. The remaining work is a separately authorized credential rotation window and a future `package.json` metadata correction. Any change to the fallback domain requires separate approval. See [handoff](HANDOFF.md#next-authorized-work).
