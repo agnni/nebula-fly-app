@@ -20,4 +20,10 @@ V2 release consolidation 06 restored the eight original regulations in LOCAL. Al
 
 ## Nebula Fly V2.0 RC1
 
+The DEV database is initialized with the approved public catalogues and both RC1 migration versions. Realtime delivery and session revocation passed in DEV and LOCAL after waiting for the Postgres Changes readiness signal. The frontend adjustment is in LOCAL and the separate database hardening candidate passed a rollback rehearsal. The signed checkpoint remains unchanged. Hosted Preview needs the separately authorized Vercel variable separation and deployment.
+
 Geovanni Lima approved the consolidated LOCAL candidate visually and functionally. The release identifier is `v2.0.0-rc.1`. DEV validation and verification of deployment triggers are pending. The two RC1 migrations and the eight-row public regulations seed are versioned separately from test identities and private recovery material.
+
+Before the hosted initialization, the DEV bootstrap passed in an empty local Supabase stack, including the signed migrations, public catalogues, API roles, Auth and session revocation. Hosted Preview still requires separate Vercel environment configuration and authorization.
+
+LOCAL visual polish adds nine default configurator covers and localized measurement help. Geovanni Lima approved the entire LOCAL application, including Academy, Spots, the elevation profile, Fresnel, and the new visual help. Final LOCAL validation passed. The next signed checkpoint can be prepared from the reviewed manifest. DEV publication is held until Vercel Preview and Production have separate Supabase settings and the owner authorizes publication.

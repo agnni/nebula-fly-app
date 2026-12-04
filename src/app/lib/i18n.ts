@@ -2,6 +2,19 @@ export type Lang = 'es' | 'en';
 
 export const DICT = {
   es: {
+    measurementHelp: {
+      title: 'Cómo interpretar la medición',
+      empty: 'Selecciona dos puntos para analizar un enlace RF o más puntos para analizar una ruta.',
+      one: 'Agrega un segundo punto para activar el análisis RF y Fresnel.',
+      linkPending: 'El análisis RF y Fresnel estará disponible cuando se complete la carga del perfil.',
+      linkReady: 'Análisis RF y Fresnel disponible. Consulta el perfil del enlace.',
+      routeActive: 'Análisis de ruta activo. Conserva únicamente dos puntos para calcular la zona de Fresnel.',
+      linkTitle: 'Dos puntos · Análisis de enlace RF',
+      endpoints: 'P1: posición del piloto · P2: posición del dron',
+      linkDetails: 'Perfil topográfico, línea de visión, zona de Fresnel, despeje y pérdida en espacio libre.',
+      routeTitle: 'Tres o más puntos · Análisis de ruta',
+      routeDetails: 'Distancia acumulada, perfil topográfico, ascensos, descensos y pendientes.',
+    },
     views: {
       "activePilots": "Pilotos Activos",
       "mapSpots": "Spots en Mapa",
@@ -132,6 +145,19 @@ export const DICT = {
     },
   },
   en: {
+    measurementHelp: {
+      title: 'How to read the measurement',
+      empty: 'Select two points to analyze an RF link, or more points to analyze a route.',
+      one: 'Add a second point to enable RF and Fresnel analysis.',
+      linkPending: 'RF and Fresnel analysis will be available once the elevation profile loads.',
+      linkReady: 'RF and Fresnel analysis is available. See the link profile.',
+      routeActive: 'Route analysis is active. Keep exactly two points to calculate the Fresnel zone.',
+      linkTitle: 'Two points · RF link analysis',
+      endpoints: 'P1: pilot position · P2: drone position',
+      linkDetails: 'Terrain profile, line of sight, Fresnel zone, clearance, and free-space path loss.',
+      routeTitle: 'Three or more points · Route analysis',
+      routeDetails: 'Cumulative distance, terrain profile, ascent, descent, and grades.',
+    },
     views: {
       "activePilots": "Active pilots",
       "mapSpots": "Mapped spots",

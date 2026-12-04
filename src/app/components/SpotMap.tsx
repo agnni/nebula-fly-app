@@ -191,6 +191,71 @@ function MapInteractionHandler({
   return null;
 }
 
+const missionStorageKey = 'nebula-mission-v1';
+
+function MeasurementHelp({ pointCount, profileReady }: { pointCount: number; profileReady: boolean }) {
+  const { dict } = useLanguage();
+  const copy = dict.measurementHelp;
+  const status = pointCount === 0 ? copy.empty
+    : pointCount === 1 ? copy.one
+      : pointCount === 2 ? (profileReady ? copy.linkReady : copy.linkPending)
+        : copy.routeActive;
+
+  return (
+    <div className="rounded-xl border border-cyan-400/20 bg-[#091124] px-3 py-2 text-xs text-slate-200">
+      <p role="status" className="leading-relaxed text-cyan-100">{status}</p>
+      <details className="mt-1 text-xs">
+        <summary className="w-fit max-w-full cursor-pointer rounded font-semibold text-cyan-300 focus-visible:outline-2 focus-visible:outline-cyan-300">
+          {copy.title}
+        </summary>
+        <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2">
+          <figure className="min-w-0 rounded-lg border border-white/10 bg-[#050914] p-2.5">
+            <figcaption className="font-semibold text-emerald-300">{copy.linkTitle}</figcaption>
+            <svg aria-hidden="true" viewBox="0 0 168 48" className="my-1 h-11 w-full">
+              <path d="M6 43 28 37 55 39 81 32 108 40 138 38 162 43" fill="none" stroke="#64748b" strokeWidth="2" />
+              <path d="M14 24 Q76 2 154 17 Q89 40 14 24Z" fill="#22d3ee" fillOpacity=".18" stroke="#22d3ee" />
+              <path d="M14 24 154 17" stroke="#00ff88" strokeWidth="2" strokeDasharray="4 3" />
+              <circle cx="14" cy="24" r="4" fill="#00ff88" /><circle cx="154" cy="17" r="4" fill="#00ff88" />
+            </svg>
+            <p className="text-slate-200">{copy.endpoints}</p>
+            <p className="mt-1 leading-relaxed text-slate-400">{copy.linkDetails}</p>
+          </figure>
+          <figure className="min-w-0 rounded-lg border border-white/10 bg-[#050914] p-2.5">
+            <figcaption className="font-semibold text-emerald-300">{copy.routeTitle}</figcaption>
+            <svg aria-hidden="true" viewBox="0 0 168 48" className="my-1 h-11 w-full">
+              <path d="M10 38 47 25 84 33 120 12 158 22 158 46 10 46Z" fill="#22d3ee" fillOpacity=".12" />
+              <path d="M10 38 47 25 84 33 120 12 158 22" fill="none" stroke="#22d3ee" strokeWidth="2" />
+              {[ [10, 38], [47, 25], [84, 33], [120, 12], [158, 22] ].map(([x, y]) =>
+                <circle key={x} cx={x} cy={y} r="3" fill="#00ff88" />
+              )}
+            </svg>
+            <p className="leading-relaxed text-slate-400">{copy.routeDetails}</p>
+          </figure>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function readMission() {
+  let points: MissionPoint[] = [];
+  let radius = 100;
+  if (typeof window === 'undefined') return { points, radius };
+  try {
+    const raw = localStorage.getItem(missionStorageKey);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved.points) && saved.points.length <= 50 && saved.points.every((p: MissionPoint) =>
+        Array.isArray(p?.pt) && p.pt.length === 2 && p.pt.every(Number.isFinite)
+        && Math.abs(p.pt[0]) <= 90 && Math.abs(p.pt[1]) <= 180 && typeof p.kind === 'string' && typeof p.note === 'string')) {
+        points = saved.points;
+      }
+      if (Number.isFinite(saved.radius) && saved.radius >= 0 && saved.radius <= 5000) radius = saved.radius;
+    }
+  } catch {}
+  return { points, radius };
+}
+
 export default function SpotMap({
   spots,
   selectedCoords,
@@ -208,11 +273,12 @@ export default function SpotMap({
 }) {
   const { translateUi } = useLanguage();
   const [missionOpen,setMissionOpen]=useState(false);
-  const [missionPoints,setMissionPoints]=useState<MissionPoint[]>([]);
-  const [missionRadius,setMissionRadius]=useState(100);
-  const [missionLoaded,setMissionLoaded]=useState(false);
-  useEffect(()=>{try{const raw=localStorage.getItem('nebula-mission-v1');if(raw){const m=JSON.parse(raw);if(Array.isArray(m.points)&&m.points.length<=50&&m.points.every((p:MissionPoint)=>Array.isArray(p.pt)&&p.pt.length===2&&p.pt.every(Number.isFinite)&&Math.abs(p.pt[0])<=90&&Math.abs(p.pt[1])<=180&&typeof p.kind==='string'&&typeof p.note==='string'))setMissionPoints(m.points);if(Number.isFinite(m.radius)&&m.radius>=0&&m.radius<=5000)setMissionRadius(m.radius);}}catch{}finally{setMissionLoaded(true);}},[]);
-  useEffect(()=>{if(missionLoaded)try{localStorage.setItem('nebula-mission-v1',JSON.stringify({points:missionPoints,radius:missionRadius}));}catch{}},[missionLoaded,missionPoints,missionRadius]);
+  const [initialMission] = useState(readMission);
+  const [missionPoints, setMissionPoints] = useState(initialMission.points);
+  const [missionRadius, setMissionRadius] = useState(initialMission.radius);
+  useEffect(() => {
+    try { localStorage.setItem(missionStorageKey, JSON.stringify({ points: missionPoints, radius: missionRadius })); } catch {}
+  }, [missionPoints, missionRadius]);
 
   const [solarOpen,setSolarOpen]=useState(false);
   const [solarPoint,setSolarPoint]=useState<[number,number]|null>(null);
@@ -221,19 +287,27 @@ export default function SpotMap({
   const [solarMinute,setSolarMinute]=useState(480);
   const solarTime=Date.parse(solarDate+'T00:00:00Z')-Number(solarOffset)*3600000+solarMinute*60000;
   const sun=solarOpen&&solarPoint&&solarOffset!==''&&Math.abs(Number(solarOffset))<=14&&Number.isFinite(solarTime)?solarPosition(solarTime,...solarPoint):null;
-  const [toolMode, setToolMode] = useState<ToolMode>('explore');
-  useEffect(() => { if (pinReset) setToolMode('explore'); }, [pinReset]);
+  const [toolMode, updateToolMode] = useState<ToolMode>('explore');
+  const [previousPinReset, setPreviousPinReset] = useState(pinReset);
+  if (previousPinReset !== pinReset) {
+    setPreviousPinReset(pinReset);
+    if (pinReset) updateToolMode('explore');
+  }
   const [mapStyle, setMapStyle] = useState<MapStyle>('street');
   const [showSpotsLayer, setShowSpotsLayer] = useState(true);
   const [measurePts, setMeasurePts] = useState<[number, number][]>([]);
-  const [elevResult, setElevResult] = useState<{key:string; values:number[]}>({key:"",values:[]});
-  const routeKey=JSON.stringify(measurePts);
-  const elevations=elevResult.key===routeKey?elevResult.values:[];
-  const setElevations=(values:number[])=>setElevResult({key:routeKey,values});
-  const [loadingElev, setLoadingElev] = useState(false);
-  const [elevError, setElevError] = useState('');
+  const [elevResult, setElevResult] = useState<{key: string; values: number[]; error?: string} | null>(null);
   const [retryElev, setRetryElev] = useState(0);
+  const setToolMode = (next: ToolMode) => {
+    if (toolMode !== next) setElevResult(null);
+    updateToolMode(next);
+  };
   const samples = React.useMemo(()=>sampleRoute(measurePts),[measurePts]);
+  const elevationKey = JSON.stringify([measurePts, retryElev]);
+  const currentElevation = elevResult?.key === elevationKey ? elevResult : null;
+  const elevations = currentElevation?.values ?? [];
+  const elevError = currentElevation?.error ?? '';
+  const loadingElev = toolMode === 'distance' && samples.length > 0 && !currentElevation;
   const vertexElev = samples.reduce<Record<number,number>>((acc,p,i)=>{if(p.vertex!==undefined && Number.isFinite(elevations[i])) acc[p.vertex]=elevations[i]; return acc;},{});
 
   const [query, setQuery] = useState('');
@@ -287,10 +361,8 @@ export default function SpotMap({
   const areaSqM = polygonAreaSqMeters(measurePts);
 
   useEffect(() => {
-    setElevations([]); setElevError(''); setLoadingElev(false);
     if (toolMode !== 'distance' || !samples.length) return;
     const controller = new AbortController();
-    setLoadingElev(true);
     const timer = setTimeout(async () => {
       try {
         const lats = samples.map(p=>p.point[0].toFixed(6)).join(',');
@@ -299,12 +371,15 @@ export default function SpotMap({
         if (!res.ok) throw new Error('elevation');
         const data = await res.json();
         if (!Array.isArray(data.elevation) || data.elevation.length !== samples.length || !data.elevation.every((v:unknown)=>typeof v==='number' && Number.isFinite(v))) throw new Error('elevation');
-        if (!controller.signal.aborted) setElevations(data.elevation);
-      } catch { if (!controller.signal.aborted) setElevError('No se pudo obtener el perfil de elevación.'); }
-      finally { if (!controller.signal.aborted) setLoadingElev(false); }
+        if (!controller.signal.aborted) setElevResult({ key: elevationKey, values: data.elevation });
+      } catch {
+        if (!controller.signal.aborted) setElevResult({
+          key: elevationKey, values: [], error: 'No se pudo obtener el perfil de elevación.',
+        });
+      }
     },650);
     return ()=>{clearTimeout(timer);controller.abort();};
-  }, [samples, toolMode, retryElev]);
+  }, [samples, toolMode, elevationKey]);
 
   const removePointAt = (idxToRemove: number) => {
     setMeasurePts((prev) => prev.filter((_, idx) => idx !== idxToRemove));
@@ -329,6 +404,7 @@ export default function SpotMap({
       {results.length > 0 && <div className="grid gap-1 rounded-xl border border-white/15 p-2">{results.map((r,i) => <button key={i} type="button" onClick={() => {setTarget([r.latitude,r.longitude]);setResults([]);setQuery(r.name);}} className="rounded-lg p-2 text-left text-xs text-white hover:bg-white/10">{[r.name,r.admin1,r.country].filter(Boolean).join(' · ')}</button>)}</div>}
       <button type="button" aria-pressed={missionOpen} onClick={()=>{setSolarOpen(false);setMissionOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-cyan-400/40 px-3 py-2 text-xs font-bold text-cyan-300">{missionOpen?translateUi("Cerrar misión"):translateUi("Planificar misión")}</button>
       <button type="button" aria-pressed={solarOpen} onClick={()=>{setMissionOpen(false);setSolarOpen(v=>!v);setToolMode('explore');}} className="rounded-xl border border-amber-400/40 px-3 py-2 text-xs font-bold text-amber-300">☀ {solarOpen?translateUi("Cerrar planificador solar"):translateUi("Planificador solar")}</button>
+      {toolMode === 'distance' && <MeasurementHelp pointCount={measurePts.length} profileReady={elevations.length >= 2} />}
       <div className="relative flex flex-col gap-2 lg:block lg:h-[470px] w-full">
         {/* BARRA DE HERRAMIENTAS (MARCAR SPOT / DISTANCIA / ÁREA) */}
         <div className="relative lg:absolute lg:left-14 lg:top-3 lg:z-[1000] flex max-w-full lg:max-w-[calc(100%-24rem)] items-center gap-1 overflow-x-auto rounded-xl border border-white/15 bg-[#050914]/90 p-1 backdrop-blur-md">
@@ -449,7 +525,7 @@ export default function SpotMap({
                 type="button"
                 onClick={() => {
                   setMeasurePts([]);
-                  setElevations([]);
+                  setElevResult(null);
                 }}
                 title={translateUi("Borrar todos los puntos")}
                 className="shrink-0 rounded-lg bg-red-950/80 p-1.5 text-red-300 hover:bg-red-900"
@@ -639,7 +715,7 @@ export default function SpotMap({
                   type="button"
                   onClick={() => {
                     setMeasurePts([]);
-                    setElevations([]);
+                    setElevResult(null);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-red-950/70 px-2 py-1 text-[10px] font-bold text-red-300 hover:bg-red-900"
                 >

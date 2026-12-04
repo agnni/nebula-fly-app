@@ -62,3 +62,25 @@ Founder enrollment and the three Academy content proposals remain pending. The o
 ## Nebula Fly V2.0 RC1 checkpoint · 2026-12-03
 
 Geovanni Lima approved the consolidated visual and functional review in LOCAL. The checkpoint build and TypeScript verification passed. ESLint returned 33 errors and 20 warnings, consistent with consolidation 06. Follow RC1_DEV_INVENTORY.md after approval to validate the mapped DEV environment.
+
+## DEV bootstrap preparation
+
+A clean isolated Supabase stack running PostgreSQL 17.12 passed the baseline, preflight, two signed RC1 migrations and public seed replay. The catalogue contained 18 Academy resources, six ranks, 120 challenges and eight regulations. The API role privilege comparison matched all 21 application tables and 42 functions in LOCAL. The RC1 rollback suite and HTTP checks passed, including ordinary pilot authentication, room creation and rejection of a revoked session. The isolated stack was removed. This run did not test hosted DEV or Vercel Preview.
+
+## Hosted DEV initialization
+
+The hosted checks passed for 21 RLS-enabled application tables, 46 policies, the rollback-only RC1 suite, public REST catalogues, Auth sign-in, official profile creation, ordinary-pilot administrative denial and Storage health. The room RPC accepted an update after a successful Realtime subscription, but the client received no change event within 15 seconds. The subsequent HTTP session-revocation test was skipped when the write tests stopped. All synthetic data was removed. The hosted security advisor reported nine warnings for callable SECURITY DEFINER functions and eight informational findings for policy-free private tables with RLS enabled. The health advisor returned no findings.
+
+## RC1 hardening follow-up
+
+Two distinct synthetic pilots in DEV and LOCAL verified invitation, membership-only reads, an UPDATE received after the Postgres Changes readiness signal, HTTP 403 after revocation and HTTP 200 for the other session. The synthetic rooms and identities were removed. The independent public-RPC session guard passed the LOCAL rollback rehearsal and the signed RC1 suite. TypeScript, production build and ESLint passed. ESLint returned zero errors and zero warnings. Hosted Preview remains pending.
+
+## RC1 visual polish in LOCAL
+
+Chrome loaded ten configurator covers and eight simulator covers. Academy and Spots passed horizontal overflow checks at 320, 375, 390, 440, 768, 1024 and 1440 px. Spots showed the expected guidance at zero, one, two, three and five measurement points. The live elevation profile and RF panel appeared with two points, and the route profile appeared with more points. The contextual help switched from Spanish to English without a reload.
+
+In Admin V2, Chrome showed the bundled AM32 preview and saved an HTTPS cover URL in a synthetic draft. The draft and its synthetic administrator were removed. All 18 original catalogue records matched the starting snapshot.
+
+## Final LOCAL preflight
+
+Geovanni Lima confirmed functional approval of the complete LOCAL application. The final run passed TypeScript, production build, ESLint (zero errors and zero warnings), the signed rollback-only RC1 security suite and a two-pilot Realtime and HTTP revocation test. The npm production dependency audit returned zero findings. The private preflight report records browser coverage, catalogue integrity, candidate file hashes, backup verification and the publication gate for DEV Preview.

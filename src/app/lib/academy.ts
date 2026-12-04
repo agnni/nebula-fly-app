@@ -47,6 +47,26 @@ export function isHttpsUrl(value: string): boolean {
   }
 }
 
+const bundledConfiguratorCovers = new Set([
+  'am32-configurator',
+  'esc-configurator-bluejay-blheli-s',
+  'inav-configurator',
+  'expresslrs-web-flasher',
+  'edgetx-buddy',
+  'tbs-agent-web',
+  'dji-assistant-2-consumer-drones-series',
+  'walksnail-avatar-firmware',
+  'hdzero-firmware-tools',
+]);
+
+export function getAcademyCoverSources(resource: Pick<AcademyResource, 'slug' | 'resource_type' | 'cover_url'>): string[] {
+  const sources = resource.cover_url && isHttpsUrl(resource.cover_url) ? [resource.cover_url] : [];
+  if (resource.resource_type === 'configurator' && bundledConfiguratorCovers.has(resource.slug)) {
+    sources.push(`/academy/configurators/${resource.slug}.webp`);
+  }
+  return sources;
+}
+
 export function createAcademySlug(value: string): string {
   return value
     .normalize('NFD')

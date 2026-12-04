@@ -1,6 +1,7 @@
 
 'use client';
 
+import Image from 'next/image';
 import { useLanguage } from './LanguageProvider';
 import { Cpu, Radio, Eye, Navigation, Zap, Wrench, Gamepad2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -11,7 +12,7 @@ import {
   updateAcademyResource,
   deleteAcademyResource,
   createAcademySlug,
-  isHttpsUrl,
+  getAcademyCoverSources,
 } from '../lib/academy';
 
 import type {
@@ -79,6 +80,7 @@ export default function AcademyAdmin() {
     useState<AcademyResourceInput>({ ...EMPTY_RESOURCE });
 
   const [previewError, setPreviewError] = useState(false);
+  const [previewCover] = getAcademyCoverSources(form);
 
   async function reload() {
     setLoading(true);
@@ -94,7 +96,15 @@ export default function AcademyAdmin() {
   }
 
   useEffect(() => {
-    void reload();
+    let active = true;
+    getAcademyResources(false).then(rows => {
+      if (active) setResources(rows);
+    }).catch(err => {
+      if (active) setError(errorMessage(err));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
   }, []);
 
   function change<K extends keyof AcademyResourceInput>(
@@ -216,7 +226,7 @@ export default function AcademyAdmin() {
     ].join(' ').toLowerCase();
 
     return matchesType && text.includes(search.toLowerCase().trim());
-  });
+  }).map(resource => ({ resource, cover: getAcademyCoverSources(resource)[0] }));
 
   const configurators = resources.filter(
     (r) => r.resource_type === 'configurator'
@@ -401,15 +411,15 @@ export default function AcademyAdmin() {
                 }}
               />
               <span className="block text-xs text-slate-400">
-                {translateUi("Utiliza una URL HTTPS directa a la imagen. No se almacenarán archivos en Nebula.")}</span>
+                {translateUi("Usa una URL HTTPS directa para personalizar la portada. Al limpiarla se mostrará la portada predeterminada, si existe.")}</span>
             </label>
 
             <div className="relative flex aspect-video max-w-md items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
-              {form.cover_url &&
-              isHttpsUrl(form.cover_url) &&
+              {previewCover &&
               !previewError ? (
-                <img
-                  src={form.cover_url}
+                <Image
+                  width={448} height={252} unoptimized loading="eager"
+                  src={previewCover}
                   alt={translateUi("Vista previa de portada")}
                   referrerPolicy="no-referrer"
                   onError={() => setPreviewError(true)}
@@ -520,17 +530,18 @@ export default function AcademyAdmin() {
           {translateUi("No hay recursos disponibles.")}</p>
       ) : (
         <div className="space-y-3">
-          {visibleResources.map((resource) => (
+          {visibleResources.map(({ resource, cover }) => (
             <article
               key={resource.id}
               className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] rounded-2xl border border-white/10 bg-[#091124] p-4"
             >
               <div className="relative flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-black/40">
                 <span className="absolute text-xs text-slate-500">FPV</span>
-                {resource.cover_url && isHttpsUrl(resource.cover_url) ? (
-                  <img
-                    key={resource.cover_url}
-                    src={resource.cover_url}
+                {cover ? (
+                  <Image
+                    width={96} height={64} unoptimized
+                    key={cover}
+                    src={cover}
                     alt=""
                     loading="lazy"
                     onError={(e) => { e.currentTarget.style.display = "none"; }}

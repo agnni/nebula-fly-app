@@ -34,6 +34,36 @@ type RacerSession = {
   guest?: boolean;
 };
 
+const cellTypes = ['1S','2S','3S','4S','5S','6S','8S'] as const;
+type CellType = typeof cellTypes[number];
+type PackStatus = 'ready' | 'used' | 'charging' | 'retired';
+type Pack = { status: PackStatus; flights: number };
+type Inventory = Record<CellType, Pack[]>;
+const freshPack = (): Pack => ({status:'ready', flights:0});
+const freshInventory = (): Inventory => ({'1S':[], '2S':[], '3S':[], '4S':[], '5S':[], '6S':Array.from({length:6},freshPack), '8S':[]});
+
+function readInventory(storageKey: string) {
+  const packs = freshInventory();
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      for (const type of cellTypes) {
+        if (!Array.isArray(saved[type])) throw new Error('Invalid inventory');
+        packs[type] = saved[type].slice(0, 100).map((pack: Pack) => {
+          if (!pack || !['ready','used','charging','retired'].includes(pack.status) || !Number.isSafeInteger(pack.flights) || pack.flights < 0) {
+            throw new Error('Invalid pack');
+          }
+          return { status: pack.status, flights: pack.flights };
+        });
+      }
+    }
+    return { packs, warning: '' };
+  } catch {
+    return { packs: freshInventory(), warning: 'No se pudo recuperar el inventario local.' };
+  }
+}
+
 export default function FieldTools({
   pilots = [],
   currentPilotName = 'Yo (Piloto)',
@@ -50,42 +80,22 @@ export default function FieldTools({
   const [liveConnected, setLiveConnected] = useState<boolean>(false);
 
   // 1. INVENTARIO PERSONAL LIPO (local, independiente de la sala)
-  const cellTypes = ['1S','2S','3S','4S','5S','6S','8S'] as const;
-  type CellType = typeof cellTypes[number];
-  type PackStatus = 'ready' | 'used' | 'charging' | 'retired';
-  type Pack = { status: PackStatus; flights: number };
-  type Inventory = Record<CellType, Pack[]>;
-  const freshPack = (): Pack => ({status:'ready', flights:0});
-  const freshInventory = (): Inventory => ({'1S':[], '2S':[], '3S':[], '4S':[], '5S':[], '6S':Array.from({length:6},freshPack), '8S':[]});
   const storageKey = `nebula-lipo-v1:${currentPilotId || 'guest'}`;
-  const [inventory, setInventory] = useState<Inventory>(freshInventory);
+  const [initialInventory] = useState(() => readInventory(storageKey));
+  const [inventory, updateInventory] = useState(initialInventory.packs);
   const [cellType, setCellType] = useState<CellType>('6S');
-  const [loadedKey, setLoadedKey] = useState('');
-  const [storageWarning, setStorageWarning] = useState('');
+  const [storageWarning, setStorageWarning] = useState(initialInventory.warning);
   const [quantityInput, setQuantityInput] = useState('');
-  useEffect(() => {
-    let next = freshInventory();
-    setStorageWarning('');
+  const setInventory = (update: (current: Inventory) => Inventory) => {
+    const next = update(inventory);
+    updateInventory(next);
     try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        for (const type of cellTypes) {
-          if (!Array.isArray(saved[type])) throw new Error('Invalid inventory');
-          next[type] = saved[type].slice(0,100).map((pack: Pack) => {
-            if (!pack || !['ready','used','charging','retired'].includes(pack.status) || !Number.isSafeInteger(pack.flights) || pack.flights < 0) throw new Error('Invalid pack');
-            return {status:pack.status, flights:pack.flights};
-          });
-        }
-      }
-    } catch { next = freshInventory(); setStorageWarning("No se pudo recuperar el inventario local."); }
-    setInventory(next); setCellType('6S'); setQuantityInput(''); setLoadedKey(storageKey);
-  }, [storageKey]);
-  useEffect(() => {
-    if (loadedKey !== storageKey) return;
-    try { localStorage.setItem(storageKey, JSON.stringify(inventory)); }
-    catch { setStorageWarning("No se pudo guardar el inventario en este navegador."); }
-  }, [inventory, loadedKey, storageKey]);
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setStorageWarning('');
+    } catch {
+      setStorageWarning("No se pudo guardar el inventario en este navegador.");
+    }
+  };
   const packs = inventory[cellType];
   const packCount = packs.length;
   const totalPacks = Object.values(inventory).reduce((n, list) => n+list.length,0);
@@ -108,7 +118,12 @@ export default function FieldTools({
   const [racers, setRacers] = useState<RacerSession[]>([
     { id: 'me', name: currentPilotName, laps: [] },
   ]);
-  const [activeRacerId, setActiveRacerId] = useState<string>('me');
+  const [activeRacerId, updateActiveRacerId] = useState<string>('me');
+  const activeRacer = useRef('me');
+  const setActiveRacerId = useCallback((id: string) => {
+    activeRacer.current = id;
+    updateActiveRacerId(id);
+  }, []);
   const [newFriendName, setNewFriendName] = useState<string>('');
   const [selectedRegisteredId, setSelectedRegisteredId] = useState<string>('');
 
@@ -128,47 +143,79 @@ export default function FieldTools({
   const scope = useRef(roomCode);
   const retryLap = useRef<{racer_id:string; duration_ms:number; request_id:string; split:number} | null>(null);
   const [lapRetryPending, setLapRetryPending] = useState(false);
-  const localRacers = racers;
+  const localRacers = racers.map(racer => racer.id === 'me' ? { ...racer, name: currentPilotName } : racer);
 
   const host = room?.owner_pilot_id === currentPilotId;
   const blocked = !!roomCode && (!room || !liveConnected || !!room.closed_at);
-  const apply = useCallback((value: typeof room) => {
-    if (!value || value.room_code !== scope.current) return;
-    setRoom(old => old && old.room_code === value.room_code && old.revision > value.revision ? old : value);
-  }, []);
   const handleResetTimer = useCallback(() => {
     retryLap.current = null;
+    startTimeRef.current = null;
     setLapRetryPending(false);
     setRunning(false);
     setElapsedMs(0);
     setLastSplitMs(0);
   }, []);
+  const roomRevision = useRef(-1);
+  const apply = useCallback((value: typeof room) => {
+    if (!value || value.room_code !== scope.current || value.revision < roomRevision.current) return;
+    roomRevision.current = value.revision;
+    setRoom(value);
+    if (!value.lap_board.some(racer => racer.id === activeRacer.current)) {
+      handleResetTimer();
+      setActiveRacerId(value.lap_board[0]?.id || 'me');
+    }
+  }, [handleResetTimer, setActiveRacerId]);
   const disconnect = useCallback(() => {
     scope.current = '';
+    roomRevision.current = -1;
     setRoomCode('');
     setRoom(null);
     setInvite('');
     setLiveConnected(false);
     handleResetTimer();
     setActiveRacerId('me');
-  }, [handleResetTimer]);
-  useEffect(() => { disconnect(); }, [currentPilotId, disconnect]);
+  }, [handleResetTimer, setActiveRacerId]);
   useEffect(() => {
     if (!roomCode || !currentPilotId) return;
     let alive = true;
     let reading = false;
+    let refreshPending = false;
     const refresh = async () => {
-      if (reading) return;
+      if (!alive) return;
+      if (reading) {
+        refreshPending = true;
+        return;
+      }
       reading = true;
+      refreshPending = false;
       try {
         const {data, error} = await supabase.from('spot_sessions').select('*').eq('room_code', roomCode).maybeSingle();
         if (!alive) return;
         if (error) { setError(error.message); setLiveConnected(false); return; }
         if (!data) { disconnect(); setError("Sala no disponible / Room unavailable"); return; }
         apply(data);
-      } finally { reading = false; }
+      } finally {
+        reading = false;
+        if (alive && refreshPending) void refresh();
+      }
     };
-    const channel = supabase.channel(`spot-room-${roomCode}`).on('postgres_changes', {event:'UPDATE', schema:'public', table:'spot_sessions', filter:`room_code=eq.${roomCode}`}, () => { void refresh(); }).subscribe(status => { if (!alive) return; setLiveConnected(status === 'SUBSCRIBED'); if (status === 'SUBSCRIBED') void refresh(); });
+    const channel = supabase.channel(`spot-room-${roomCode}`, {
+      config: { broadcast: { replication_ready: true } },
+    })
+      .on('system', {}, ({ extension, status }) => {
+        if (!alive || extension !== 'postgres_changes') return;
+        setLiveConnected(status === 'ok');
+        if (status === 'ok') void refresh();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'spot_sessions', filter: `room_code=eq.${roomCode}` }, () => {
+        if (!alive) return;
+        setLiveConnected(true);
+        void refresh();
+      })
+      .subscribe(status => {
+        if (!alive) return;
+        if (status !== 'SUBSCRIBED') setLiveConnected(false);
+      });
     void refresh();
     const interval = setInterval(refresh, 15000);
     return () => { alive = false; clearInterval(interval); void supabase.removeChannel(channel); };
@@ -183,7 +230,7 @@ export default function FieldTools({
     const {data,error} = create ? await supabase.rpc('nebula_create_room') : await supabase.rpc('nebula_join_room',{p_room_code:roomInput.trim().toUpperCase()});
     if (error) throw new Error(error.message);
     if (typeof data !== 'string') throw new Error('Invalid room');
-    handleResetTimer(); setActiveRacerId(currentPilotId || 'me'); setRoom(null); setInvite(''); scope.current = data; setRoomCode(data); setRoomInput('');
+    handleResetTimer(); setActiveRacerId(currentPilotId || 'me'); setRoom(null); setInvite(''); setLiveConnected(false); roomRevision.current = -1; scope.current = data; setRoomCode(data); setRoomInput('');
   });
   const getInvite = (rotate: boolean) => perform(async () => {
     const {data,error} = await supabase.rpc('nebula_room_invite',{p_room_code:roomCode,p_rotate:rotate});
@@ -203,17 +250,7 @@ export default function FieldTools({
     return {channel, ownerId, pilot: displayRacers.find(r => r.id === ownerId)?.name || pilots.find(p => p.id === ownerId)?.nombre_piloto || 'Piloto', power:detail?.power || 'N/D'};
   });
   useEffect(() => {
-    if (!displayRacers.some(r => r.id === activeRacerId)) { handleResetTimer(); setActiveRacerId(displayRacers[0]?.id || 'me'); }
-  }, [displayRacers, activeRacerId]);
-  useEffect(() => {
-    setRacers((prev) =>
-      prev.map((r) => (r.id === 'me' ? { ...r, name: currentPilotName } : r))
-    );
-  }, [currentPilotName]);
-
-  useEffect(() => {
     if (!running) return;
-    startTimeRef.current = performance.now() - elapsedMs;
     const interval = setInterval(() => {
       if (startTimeRef.current !== null) {
         setElapsedMs(performance.now() - startTimeRef.current);
@@ -340,13 +377,13 @@ export default function FieldTools({
             <span className="text-[10px] text-slate-400">{translateUi("Personal · guardado local")}</span>
           </div>
           <div className="grid grid-cols-4 gap-1 sm:grid-cols-7">
-            {cellTypes.map(t=><button key={t} disabled={loadedKey!==storageKey} onClick={()=>{setCellType(t);setQuantityInput('');}} className={`rounded-lg py-2 text-xs font-bold ${cellType===t?'bg-[#00FF88] text-black':'bg-white/5 text-slate-300'}`}>{t}<span className="block text-[10px]">{inventory[t].length}</span></button>)}
+            {cellTypes.map(t=><button key={t} onClick={()=>{setCellType(t);setQuantityInput('');}} className={`rounded-lg py-2 text-xs font-bold ${cellType===t?'bg-[#00FF88] text-black':'bg-white/5 text-slate-300'}`}>{t}<span className="block text-[10px]">{inventory[t].length}</span></button>)}
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-xl bg-[#050914] p-3 text-slate-400">{translateUi("Baterías totales")}<strong className="block text-2xl text-white">{totalPacks}</strong></div>
             <div className="rounded-xl bg-[#050914] p-3 text-slate-400">{translateUi("Vuelos registrados")}<strong className="block text-2xl text-[#00FF88]">{totalFlights}</strong></div>
           </div>
-          <fieldset disabled={loadedKey!==storageKey} className="space-y-3 min-w-0">
+          <fieldset className="space-y-3 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <strong className="text-white mr-auto">{translateUi("Inventario ")}{cellType}</strong>
               <button className="rounded-lg bg-white/10 px-3 py-2" onClick={()=>updatePackCount(packCount-1)} disabled={!packCount}>-1</button>
@@ -469,7 +506,15 @@ export default function FieldTools({
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button
                 disabled={blocked || pending}
-                onClick={() => {if(running && startTimeRef.current !== null) setElapsedMs(performance.now()-startTimeRef.current); setRunning(!running);}}
+                onClick={() => {
+                  if (running && startTimeRef.current !== null) {
+                    setElapsedMs(performance.now() - startTimeRef.current);
+                    startTimeRef.current = null;
+                  } else {
+                    startTimeRef.current = performance.now() - elapsedMs;
+                  }
+                  setRunning(!running);
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold ${
                   running ? 'bg-amber-400 text-black' : 'bg-[#00FF88] text-[#050914]'
                 }`}

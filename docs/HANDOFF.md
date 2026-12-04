@@ -47,3 +47,19 @@ LOCAL is available for final review at http://127.0.0.1:3055/ on `develop` at `8
 Geovanni Lima approved visual and functional review of the complete LOCAL candidate on 2026-12-03. The checkpoint is identified by `v2.0.0-rc.1` on `develop`. The signed checkpoint verification and recovery location are recorded in the private report `07-Logs/NEBULA_V2_RC1_CHECKPOINT.md`.
 
 LOCAL remains available at http://127.0.0.1:3055/. Next, verify the DEV project, database and automatic deployment mapping against RC1_DEV_INVENTORY.md before requesting authorization to publish. Keep test accounts and all production profiles, progress and founder identity out of the transfer.
+
+The post-checkpoint DEV bootstrap and public seeds passed a clean isolated Supabase installation, the RC1 SQL suite and HTTP authorization checks. Main LOCAL data retained its prior fingerprints. See DEV_BOOTSTRAP.md and the private report `07-Logs/NEBULA_V2_DEV_BOOTSTRAP_REPORT.md`. DEV initialization, Vercel variable separation and the eventual push each require authorization.
+
+The owner authorized Supabase DEV initialization. The baseline, both signed RC1 migrations and both public seeds are installed. Database security checks and the Auth, REST and Storage smoke tests passed. Realtime accepted the room subscription and update, but the client timed out awaiting the change event. Write tests stopped and all synthetic fixtures were removed. Keep Preview on hold pending Realtime diagnosis and the authorized separation of Vercel variables. See `07-Logs/NEBULA_V2_DEV_INITIALIZATION_REPORT.md`.
+
+## RC1 hardening and Realtime
+
+LOCAL and DEV reproduced the room event gap before the Postgres Changes readiness signal. Both delivered events after that signal with distinct synthetic pilots, and a revoked session returned HTTP 403 while the other session remained active. The LOCAL frontend now waits for the stream and refreshes the room snapshot. ESLint reports zero errors and zero warnings. A separate session-guard migration passed the LOCAL rollback rehearsal and awaits approval. Keep Vercel separation and Preview validation under separate authorization. See `07-Logs/NEBULA_V2_RC1_HARDENING_REPORT.md`.
+
+## RC1 visual polish
+
+Geovanni Lima approved the existing Spots elevation profile and RF & Flight Intelligence with Fresnel at exactly two points. LOCAL now includes contextual ES/EN measurement help and nine built-in configurator covers. The approved Betaflight cover stays in use. The visual additions are available at http://127.0.0.1:3055/ for owner review. See `07-Logs/NEBULA_V2_RC1_VISUAL_POLISH_REPORT.md`.
+
+## Final LOCAL consolidation
+
+Geovanni Lima confirmed functional approval of the full LOCAL application and the visual additions. The final preflight records the reviewed file list and private backup. Realtime passed the controlled DEV trial and the final LOCAL trial. Keep the signed RC1 tag, leave the independent SQL candidate outside the automatic migration queue, and obtain authorization to separate the Vercel environments before the first DEV push. See `07-Logs/NEBULA_V2_FINAL_PREFLIGHT.md`.

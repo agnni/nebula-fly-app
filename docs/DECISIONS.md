@@ -49,3 +49,9 @@
 - On 2026-12-03, Geovanni Lima completed and approved the visual and functional review of the consolidated LOCAL candidate.
 - Authorize the signed local checkpoint and tag `v2.0.0-rc.1`. Hold publication and any remote database changes until the DEV deployment mapping is verified and separately authorized.
 - Keep actual test accounts, production identities, database dumps and historical operational artifacts outside the release. Preserve the production founder and historical pilot data in their own environment.
+
+## RC1 visual polish
+
+- Geovanni Lima confirmed in LOCAL that the topographic profile and RF & Flight Intelligence work visually, including the Fresnel zone when exactly two points are selected.
+- Show contextual help for the two measurement modes. Keep the existing modelling and warning thresholds.
+- Bundle original configurator illustrations with source references. Give a saved HTTPS cover priority and retain the existing Betaflight and simulator media.

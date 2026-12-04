@@ -2,6 +2,10 @@
 
 Referencia de desarrollo `develop` desde `8fee854`, con cambios locales pendientes de revisión y publicación. Ejecutar esta secuencia únicamente en DEV o un proyecto desechable expresamente autorizado. La fase 06 se ejecutó solo en LOCAL.
 
+Para un DEV vacío, el orden reproducible actualizado está en DEV_BOOTSTRAP.md. El baseline de aplicación se instala antes de las dos migraciones firmadas. La inicialización de DEV remoto requiere autorización separada.
+
+Estado de ejecución: baseline, migraciones y catálogos instalados en el DEV autorizado. SQL, Auth, REST, Storage y Realtime aprobaron las comprobaciones descritas en TEST_REPORT.md. El cambio de interfaz para esperar la confirmación de Realtime está en LOCAL. La migración defensiva independiente y la validación en Preview requieren autorización. No repetir el bootstrap sobre este DEV.
+
 | Orden | Artefacto o dependencia | Condición de uso |
 |---|---|---|
 | 1 | Esquema base Nebula y plataforma Supabase | Verificar el destino y el respaldo privado. Usar el esquema base aprobado, Auth administrado por Supabase, PostgreSQL compatible con 17 y PostgREST. La secuencia es incremental y presupone el esquema base. |

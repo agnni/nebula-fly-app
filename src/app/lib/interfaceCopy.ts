@@ -1,5 +1,6 @@
 // English translations of built-in interface copy. Never pass database content to this lookup.
 export const EN_INTERFACE_COPY: Readonly<Record<string, string>> = {
+  "Usa una URL HTTPS directa para personalizar la portada. Al limpiarla se mostrará la portada predeterminada, si existe.": "Use a direct HTTPS URL to customize the cover. Clearing it restores the default cover when available.",
   "👑 #1 LÍDER DE LIGA": "👑 #1 LEAGUE LEADER",
   "🔥 LIGA IRL (CAMPO)": "🔥 IRL LEAGUE",
   "🎮 LIGA SIMULADOR": "🎮 SIM LEAGUE",

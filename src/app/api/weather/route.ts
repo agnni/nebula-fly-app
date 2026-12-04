@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 type Kp = {value:number; time:string; source:string; stale:boolean};
-type Meteo = {data:any; source:string; retrievedAt:string; stale:boolean; comparison?: {status:string; windDelta?:number; tempDelta?:number}};
+type MeteoSample = number | null;
+type OpenMeteoForecast = {
+  utc_offset_seconds: number;
+  elevation?: number;
+  timezone?: string;
+  current: {time: string; temperature_2m: number; wind_speed_10m: number} & Record<string, unknown>;
+  hourly: {time: string[]} & Partial<Record<'temperature_2m' | 'wind_speed_10m' | 'wind_speed_80m' | 'wind_speed_120m' | 'wind_gusts_10m' | 'precipitation_probability' | 'uv_index', MeteoSample[]>>;
+  daily: {time: string[]; sunrise?: string[]; sunset?: string[]} & Partial<Record<'weather_code' | 'temperature_2m_min' | 'temperature_2m_max' | 'wind_speed_10m_max' | 'wind_gusts_10m_max' | 'precipitation_probability_max' | 'uv_index_max', MeteoSample[]>>;
+};
+type Meteo = {data:OpenMeteoForecast; source:string; retrievedAt:string; stale:boolean; comparison?: {status:string; windDelta?:number; tempDelta?:number}};
 const weatherCache = new Map<string,Meteo>();
 let kpCache: Kp | null = null;
 let kpPending: Promise<Kp|null> | null = null;
@@ -87,7 +96,7 @@ async function loadWeatherUnshared(url:URL):Promise<Meteo> {
   const probe = async (model:string):Promise<Meteo|null> => {
     try {
       const u=new URL(key);if(model)u.searchParams.set('models',model);
-      const data=await json(u.toString(),6000);
+      const data: OpenMeteoForecast = await json(u.toString(),6000);
       if(typeof data?.current?.time!=='string'||!Number.isFinite(data.current.temperature_2m)||!Number.isFinite(data.current.wind_speed_10m)||!Array.isArray(data.hourly?.time)||!Array.isArray(data.daily?.time)) throw new WeatherFailure('invalid-data');
       const stamp=Date.parse(data.current.time+'Z')-Number(data.utc_offset_seconds)*1000;
       if(!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>2*3600000) throw new WeatherFailure('stale-data');

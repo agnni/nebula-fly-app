@@ -1,5 +1,17 @@
 # Changelog
 
+## Consolidación final LOCAL posterior a RC1 · 2026-12-03
+
+- Geovanni Lima aprobó funcionalmente toda la aplicación en LOCAL, incluidas las portadas de Academia, Spots, el perfil topográfico, la zona de Fresnel y la ayuda visual.
+- Validación local final aprobada. ESLint registra cero errores y cero advertencias. Realtime entrega correctamente después de la señal de disponibilidad de Postgres Changes.
+- El siguiente checkpoint firmado queda preparado para revisión. El tag `v2.0.0-rc.1` se conserva y la publicación en DEV espera la separación autorizada de variables de Vercel.
+
+## Pulido visual posterior al checkpoint RC1 · LOCAL
+
+- Completadas las diez portadas de configuradores mediante nueve ilustraciones originales y la portada personalizada existente de Betaflight. Admin V2 mantiene la edición por URL HTTPS.
+- Añadida una ayuda desplegable bilingüe de Spots para distinguir el enlace RF de dos puntos de la medición de rutas con más puntos.
+- El autor aprobó el perfil topográfico y RF & Flight Intelligence existentes, incluida la zona de Fresnel con dos puntos. Los nuevos elementos visuales quedan disponibles para su revisión LOCAL.
+
 ## Nebula Fly V2.0 RC1 · 2026-12-03
 
 - Geovanni Lima completed and approved visual and functional review in LOCAL.

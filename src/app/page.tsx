@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import type { User as AuthUser } from '@supabase/supabase-js';
 import dynamic from 'next/dynamic';
+import NextImage from 'next/image';
+import { useBrowserReady } from './lib/useBrowserReady';
 import { supabase } from './lib/supabase';
 import { useLanguage } from './components/LanguageProvider';
 import LanguageSelector from './components/LanguageSelector';
@@ -14,7 +16,7 @@ import WorkshopHub, { type WorkshopTab } from './components/WorkshopHub';
 import EngineeringLab from './components/EngineeringLab';
 import AcademyAdmin from './components/AcademyAdmin';
 import PilotAccountAdmin from './components/PilotAccountAdmin';
-import { getAcademyResources, isHttpsUrl, type AcademyResource } from './lib/academy';
+import { getAcademyCoverSources, getAcademyResources, isHttpsUrl, type AcademyResource } from './lib/academy';
 import { GraduationCap } from 'lucide-react';
 import {
   Trophy,
@@ -344,7 +346,8 @@ function SimulatorCoverImage({ covers, name }: { covers: string[]; name: string 
     );
   }
   return (
-    <img
+    <NextImage
+      width={480} height={270} unoptimized loading="eager"
       src={covers[idx]}
       referrerPolicy="no-referrer"
       alt={name}
@@ -401,7 +404,8 @@ function CleanVideoCardPreview({
           compact ? 'h-32' : 'aspect-video'
         }`}
       >
-        <img
+        <NextImage
+          width={480} height={360} unoptimized loading="eager"
           src={`https://img.youtube.com/vi/${videoId}/hqdefault.jpg`}
           alt={title}
           className="h-full w-full object-cover opacity-85 transition duration-500 group-hover:scale-105 group-hover:opacity-100"
@@ -853,10 +857,13 @@ export default function NebulaFlyHome() {
   const [academyResources, setAcademyResources] = useState<AcademyResource[]>([]);
   const [academyStatus, setAcademyStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [academyRetry, setAcademyRetry] = useState(0);
+  const refreshAcademy = () => {
+    setAcademyStatus('loading');
+    setAcademyRetry(retry => retry + 1);
+  };
   useEffect(() => {
     if (mode !== 'workshop') return;
     let active = true;
-    setAcademyStatus('loading');
     getAcademyResources(true).then(rows => {
       if (active) { setAcademyResources(rows); setAcademyStatus('ready'); }
     }).catch(() => { if (active) setAcademyStatus('error'); });
@@ -869,13 +876,14 @@ export default function NebulaFlyHome() {
   const academyGroups = Array.from(new Set(academyResources.filter(r => r.resource_type === 'configurator' && isHttpsUrl(r.external_url)).map(r => r.category || 'Otros'))).map(category => ({
     category, items: academyResources.filter(r => r.resource_type === 'configurator' && isHttpsUrl(r.external_url) && (r.category || 'Otros') === category).map(r => ({
       id: r.id, name: r.title, tag: r.subtitle, desc: r.description, url: r.external_url, badge: r.badge,
-      covers: r.cover_url && isHttpsUrl(r.cover_url) ? [r.cover_url] : [],
+      covers: getAcademyCoverSources(r),
       shortCode: r.short_code, iconType: r.icon_type, showTechnical: r.show_technical, ...academyColors(r.accent_color),
     })),
   }));
 
   const [navigationReady, setNavigationReady] = useState(false);
-  useEffect(() => {
+  const browserReady = useBrowserReady();
+  if (browserReady && !navigationReady) {
     try {
       const saved = localStorage.getItem('nebula.navigation.v1');
       const allowed = ['freestyle','cinematic','spots','weather','community','regulations','workshop','tools'];
@@ -887,7 +895,7 @@ export default function NebulaFlyHome() {
       }
     } catch { /* Storage unavailable */ }
     setNavigationReady(true);
-  }, []);
+  }
   useEffect(() => {
     if (!navigationReady) return;
     try { localStorage.setItem('nebula.navigation.v1', mode); } catch { /* Storage unavailable */ }
@@ -997,7 +1005,7 @@ export default function NebulaFlyHome() {
   const leaveAdmin = () => {
     writeAdminNavigation(null);
     setAdminForUserId(null);
-    if (mode === 'workshop') setAcademyRetry((retry) => retry + 1);
+    if (mode === 'workshop') refreshAcademy();
   };
 
   const toggleAdmin = () => {
@@ -1020,6 +1028,7 @@ export default function NebulaFlyHome() {
 
   const navigateToModule = (nextMode: typeof mode) => {
     if (adminOpen) leaveAdmin();
+    if (nextMode === 'workshop' && mode !== nextMode) setAcademyStatus('loading');
     setMode(nextMode);
     setMobileMoreOpen(false);
   };
@@ -1120,7 +1129,6 @@ export default function NebulaFlyHome() {
 
   const loadRegulations = useCallback(async () => {
     const request = ++regulationsRequest.current;
-    setRegulationsStatus('loading');
     try {
       const { data, error } = await supabase.from('regulations').select('*').order('orden', { ascending: true });
       if (request !== regulationsRequest.current) return;
@@ -1135,8 +1143,12 @@ export default function NebulaFlyHome() {
     }
   }, []);
 
-  const loadAllData = useCallback(async () => {
-    setLoading(true);
+  const reloadRegulations = () => {
+    setRegulationsStatus('loading');
+    return loadRegulations();
+  };
+
+  const loadAllData = useCallback(async (initialSession?: Awaited<ReturnType<typeof supabase.auth.getSession>>) => {
     const [
       pilotsRes,
       challengesRes,
@@ -1163,7 +1175,7 @@ export default function NebulaFlyHome() {
         .from('regulation_feedback')
         .select('*, pilots(nombre_piloto)')
         .order('created_at', { ascending: false }),
-      supabase.auth.getSession(),
+      initialSession ?? supabase.auth.getSession(),
       loadRegulations(),
     ]);
 
@@ -1203,8 +1215,17 @@ export default function NebulaFlyHome() {
     setLoading(false);
   }, [loadRegulations, setShowAuthModal]);
 
+  const refreshAllData = () => {
+    setLoading(true);
+    setRegulationsStatus('loading');
+    return loadAllData();
+  };
+
   useEffect(() => {
-    loadAllData();
+    let active = true;
+    void supabase.auth.getSession().then(session => {
+      if (active) return loadAllData(session);
+    });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setShowUpdatePasswordModal(true);
@@ -1222,6 +1243,7 @@ export default function NebulaFlyHome() {
       }
     });
     return () => {
+      active = false;
       listener.subscription.unsubscribe();
     };
   }, [clearAdminSession, loadAllData]);
@@ -1288,7 +1310,7 @@ export default function NebulaFlyHome() {
       alert(translateUi("Error al guardar perfil: ") + error.message);
     } else {
       setIsEditingProfile(false);
-      await loadAllData();
+      await refreshAllData();
       setInspectedPilot((prev) => (prev ? { ...prev, ...updatedFields } : null));
     }
   };
@@ -1323,7 +1345,7 @@ export default function NebulaFlyHome() {
     }
 
     setTogglingFieldTrick(null);
-    await loadAllData();
+    await refreshAllData();
   };
 
   // EDITOR / CREADOR DE TRUCOS EN ADMIN
@@ -1378,7 +1400,7 @@ export default function NebulaFlyHome() {
       } else {
         setEditingChallenge(null);
         setIsCreatingChallenge(false);
-        await loadAllData();
+        await refreshAllData();
       }
     } else {
       const { error } = await supabase
@@ -1399,7 +1421,7 @@ export default function NebulaFlyHome() {
         alert(translateUi("Error al guardar cambios del truco: ") + error.message);
       } else {
         setEditingChallenge(null);
-        await loadAllData();
+        await refreshAllData();
       }
     }
   };
@@ -1424,7 +1446,7 @@ export default function NebulaFlyHome() {
       alert(translateUi("Error al actualizar normatividad: ") + error.message);
     } else {
       setEditingReg(null);
-      await loadAllData();
+      await refreshAllData();
       alert(translateUi("Normatividad actualizada."));
     }
   };
@@ -1469,14 +1491,14 @@ export default function NebulaFlyHome() {
       alert(translateUi("Error al enviar comentario: ") + error.message);
     } else {
       setRegSuggestion('');
-      await loadAllData();
+      await refreshAllData();
       alert(translateUi("¡Reporte enviado al Admin! Gracias por mantener actualizada la normatividad."));
     }
   };
 
   const handleDeleteRegFeedback = async (id: string) => {
     await supabase.from('regulation_feedback').delete().eq('id', id);
-    await loadAllData();
+    await refreshAllData();
   };
 
   const handleToggleLike = async (postId: string) => {
@@ -1489,7 +1511,7 @@ export default function NebulaFlyHome() {
       p_pilot_id: currentPilot.id,
     });
     if (!error) {
-      await loadAllData();
+      await refreshAllData();
     }
   };
 
@@ -1500,7 +1522,7 @@ export default function NebulaFlyHome() {
     } else {
       await supabase.from('cinematic_posts').update({ estado: 'aprobado' }).eq('id', postId);
     }
-    await loadAllData();
+    await refreshAllData();
   };
 
   const handleLocateUser = () => {
@@ -1551,7 +1573,7 @@ export default function NebulaFlyHome() {
           if (error) alert(authText.tagFailure);
         }
         setShowAuthModal(false);
-        await loadAllData();
+        await refreshAllData();
         return;
       }
       if (authTab === 'reset') {
@@ -1574,7 +1596,7 @@ export default function NebulaFlyHome() {
       }
       if (access.error) throw access.error;
       setShowAuthModal(false);
-      await loadAllData();
+      await refreshAllData();
     } catch {
       setAuthError(authText.failure);
     } finally {
@@ -1631,7 +1653,7 @@ export default function NebulaFlyHome() {
       setSubmitChallenge(null);
       setClipUrl('');
       setClipNotes('');
-      await loadAllData();
+      await refreshAllData();
       alert(translateUi("¡Clip enviado a revisión! Aparecerá en el Panel Admin."));
     }
   };
@@ -1655,7 +1677,7 @@ export default function NebulaFlyHome() {
     if (error) {
       alert(translateUi("Error al calificar: ") + error.message);
     } else {
-      await loadAllData();
+      await refreshAllData();
     }
   };
 
@@ -1724,7 +1746,7 @@ export default function NebulaFlyHome() {
       } else {
         setShowSpotModal(false);
         setEditingSpotId(null);
-        await loadAllData();
+        await refreshAllData();
       }
     } else {
       if (!selectedCoords) {
@@ -1755,7 +1777,7 @@ export default function NebulaFlyHome() {
       } else {
         setShowSpotModal(false);
         setSelectedCoords(null);
-        await loadAllData();
+        await refreshAllData();
       }
     }
   };
@@ -1767,7 +1789,7 @@ export default function NebulaFlyHome() {
       alert(translateUi("Error al eliminar spot: ") + error.message);
     } else {
       if (activeSpot?.id === spotId) setActiveSpot(null);
-      await loadAllData();
+      await refreshAllData();
     }
   };
 
@@ -1785,7 +1807,7 @@ export default function NebulaFlyHome() {
       alert(translateUi("Error al comentar: ") + error.message);
     } else {
       setNewComment('');
-      await loadAllData();
+      await refreshAllData();
     }
   };
 
@@ -1811,7 +1833,7 @@ export default function NebulaFlyHome() {
       setCineTitle('');
       setCineUrl('');
       setCineSpot('');
-      await loadAllData();
+      await refreshAllData();
       alert(translateUi("¡Video enviado! Aparecerá en la vitrina en cuanto un Admin lo apruebe."));
     }
   };
@@ -1911,7 +1933,8 @@ export default function NebulaFlyHome() {
       <header className="sticky top-0 z-40 border-b border-sky-400/15 bg-[#050914]/90 backdrop-blur-xl">
         <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 sm:px-4 md:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-            <img
+            <NextImage
+              width={36} height={36} unoptimized loading="eager"
               src={NEBULA_LOGO_URL}
               alt={translateUi("Logotipo de Nebula Fly")}
               className="h-8 w-8 shrink-0 rounded-xl border border-[#00FF88]/40 object-cover shadow-[0_0_16px_rgba(0,255,136,0.25)] sm:h-9 sm:w-9"
@@ -1962,7 +1985,8 @@ export default function NebulaFlyHome() {
                   className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-white transition hover:text-[#00FF88]"
                 >
                   {currentPilot.foto_url ? (
-                    <img
+                    <NextImage
+                      width={24} height={24} unoptimized loading="eager"
                       src={currentPilot.foto_url}
                       alt={currentPilot.nombre_piloto}
                       className="h-6 w-6 rounded-full object-cover"
@@ -2447,7 +2471,7 @@ export default function NebulaFlyHome() {
             )}
             {adminSector === 'pilots' && (
               <div className="space-y-5">
-            <PilotAccountAdmin pilots={pilots} refreshPilots={loadAllData} />
+            <PilotAccountAdmin pilots={pilots} refreshPilots={refreshAllData} />
             {/* 3. AUDITORÍA DE PILOTOS & GESTIÓN DE ADMINS */}
             <div className="space-y-3">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
@@ -2529,7 +2553,8 @@ export default function NebulaFlyHome() {
                     onClick={() => setEditingReg(reg)}
                     className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-[#00FF88]"
                   >
-                    <img
+                    <NextImage
+                      width={40} height={27} unoptimized loading="eager"
                       src={`https://flagcdn.com/w40/${reg.country_code.toLowerCase()}.png`}
                       alt={reg.country}
                       className="h-4 w-6 rounded-xs object-cover"
@@ -2822,7 +2847,8 @@ export default function NebulaFlyHome() {
                             <div className="flex items-center gap-3.5">
                               <div className="relative">
                                 {pilot.foto_url ? (
-                                  <img
+                                  <NextImage
+                                    width={48} height={48} unoptimized loading="eager"
                                     src={pilot.foto_url}
                                     alt={pilot.nombre_piloto}
                                     style={{ borderColor: rankInfo.hex }}
@@ -2967,7 +2993,8 @@ export default function NebulaFlyHome() {
                               rel="noreferrer"
                               className="group relative block aspect-video w-full overflow-hidden bg-[#050914]"
                             >
-                              <img
+                              <NextImage
+                                width={480} height={360} unoptimized loading="eager"
                                 src={ytThumb}
                                 alt={ch.truco}
                                 className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${
@@ -3454,6 +3481,7 @@ export default function NebulaFlyHome() {
         ) : mode === 'tools' ? (
           <div className="animate-hud-enter">
             <FieldTools
+             key={currentPilot?.id ?? "guest"}
              pilots={pilots}
               currentPilotId={currentPilot?.id ?? null}
               currentPilotName={
@@ -3471,7 +3499,7 @@ export default function NebulaFlyHome() {
             {academyTab === 'learning' || academyTab === 'components' ? <WorkshopKnowledge tab={academyTab} /> : academyTab === 'calculators' ? <EngineeringLab /> : academyStatus !== 'ready' ? (
               <div role="status" className="rounded-2xl border border-[#00FF88]/25 bg-[#091124] p-6 text-slate-300">
                 {academyStatus === 'loading' ? dict.common.loadingResources : dict.common.resourceError}
-                {academyStatus === 'error' && <button className="ml-3 text-[#00FF88]" onClick={() => setAcademyRetry(v => v + 1)}>{dict.common.retry}</button>}
+                {academyStatus === 'error' && <button className="ml-3 text-[#00FF88]" onClick={refreshAcademy}>{dict.common.retry}</button>}
               </div>
             ) : (academyTab === 'simulators' ? academySimulators.length === 0 : academyGroups.length === 0) ? (
               <p className="rounded-2xl border border-white/10 bg-[#091124] p-6 text-slate-300">{translateUi("No hay recursos publicados.")}</p>
@@ -3605,7 +3633,7 @@ export default function NebulaFlyHome() {
               ) : regulationsStatus === 'error' ? (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <p role="alert" className="text-sm text-amber-200">{dict.regulations.error}</p>
-                  <button type="button" onClick={loadRegulations} className="rounded-lg border border-white/20 px-3 py-2 text-xs font-bold text-white hover:border-[#00FF88]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88]">
+                  <button type="button" onClick={reloadRegulations} className="rounded-lg border border-white/20 px-3 py-2 text-xs font-bold text-white hover:border-[#00FF88]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00FF88]">
                     {dict.common.retry}
                   </button>
                 </div>
@@ -3628,7 +3656,8 @@ export default function NebulaFlyHome() {
                           }`}
                         >
                           <div className="relative overflow-hidden rounded-md shadow-md transition-transform duration-300 group-hover:scale-110">
-                            <img
+                            <NextImage
+                              width={80} height={52} unoptimized loading="eager"
                               src={`https://flagcdn.com/w80/${reg.country_code.toLowerCase()}.png`}
                               alt={reg.country}
                               className="h-9 w-14 object-cover"
@@ -3653,7 +3682,8 @@ export default function NebulaFlyHome() {
               <div className="rounded-2xl border border-sky-400/15 bg-[#091124]/90 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center gap-4">
-                    <img
+                    <NextImage
+                      width={80} height={55} unoptimized loading="eager"
                       src={`https://flagcdn.com/w80/${activeRegulation.country_code.toLowerCase()}.png`}
                       alt={activeRegulation.country}
                       className="h-11 w-16 rounded-lg border border-white/20 object-cover shadow-lg"
@@ -4015,7 +4045,8 @@ export default function NebulaFlyHome() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 {inspectedPilot.foto_url ? (
-                  <img
+                  <NextImage
+                    width={64} height={64} unoptimized loading="eager"
                     src={inspectedPilot.foto_url}
                     alt={inspectedPilot.nombre_piloto}
                     className="h-16 w-16 rounded-full border-2 border-[#00FF88] object-cover"
@@ -4530,7 +4561,8 @@ export default function NebulaFlyHome() {
                                   className="group flex items-center gap-2.5 rounded-xl border border-[#00FF88]/30 bg-[#00FF88]/10 p-2 text-left transition hover:border-[#00FF88] hover:bg-[#00FF88]/20"
                                 >
                                   {thumb && (
-                                    <img
+                                    <NextImage
+                                      width={64} height={40} unoptimized loading="eager"
                                       src={thumb}
                                       alt={c.truco}
                                       className="h-10 w-16 shrink-0 rounded-lg object-cover"
@@ -4574,7 +4606,8 @@ export default function NebulaFlyHome() {
                                 className="group flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#091124] p-2 text-left transition hover:border-[#00FF88]/50"
                               >
                                 {thumb && (
-                                  <img
+                                  <NextImage
+                                    width={64} height={40} unoptimized loading="eager"
                                     src={thumb}
                                     alt={c.truco}
                                     className="h-10 w-16 shrink-0 rounded-lg object-cover opacity-80 group-hover:opacity-100"

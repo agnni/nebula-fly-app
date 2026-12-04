@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { DICT, type Lang } from '../lib/i18n';
 import { EN_INTERFACE_COPY } from '../lib/interfaceCopy';
+import { useBrowserReady } from '../lib/useBrowserReady';
 
 const interfaceCopy = {
   es: (source: string) => source,
@@ -17,12 +18,15 @@ const KEY = 'nebula-language';
 const LanguageContext = createContext<{lang: Lang; setLang: (lang: Lang) => void} | null>(null);
 export default function LanguageProvider({children}: {children: ReactNode}) {
   const [lang, update] = useState<Lang>('es');
-  useEffect(() => {
+  const [initialized, setInitialized] = useState(false);
+  const browserReady = useBrowserReady();
+  if (browserReady && !initialized) {
     let saved: string | null = null;
     try { saved = localStorage.getItem(KEY); } catch { /* Storage may be blocked. */ }
     const initial = saved === 'es' || saved === 'en' ? saved : navigator.language.toLowerCase().startsWith('en') ? 'en' : 'es';
     update(initial);
-  }, []);
+    setInitialized(true);
+  }
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   const setLang = (next: Lang) => {
     update(next);
