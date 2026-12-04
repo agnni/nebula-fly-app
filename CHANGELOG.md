@@ -1,5 +1,12 @@
 # Changelog
 
+## Nebula Fly v2.0.0 · 2026-12-04
+
+- Publicada en producción la compilación firmada de `7318262` en el dominio existente. La etiqueta estable firmada `v2.0.0` está publicada en GitHub y apunta a esa compilación. Se conservaron los perfiles históricos y el progreso.
+- Verificados Academia, la cuenta fundadora P001, XP, rangos, progreso, Admin V2 y la comunicación Realtime entre clientes autorizados. Las comprobaciones públicas de Auth y Storage respondieron correctamente.
+- Las escrituras se abrieron a las 14:23:16, hora de Ciudad de México. Se retiraron las guardas temporales y se liberaron los bloqueos de la ventana.
+- La vinculación de `nebulafly.app` queda para una ventana independiente.
+
 ## Consolidación final LOCAL posterior a RC1 · 2026-12-03
 
 - Geovanni Lima aprobó funcionalmente toda la aplicación en LOCAL, incluidas las portadas de Academia, Spots, el perfil topográfico, la zona de Fresnel y la ayuda visual.

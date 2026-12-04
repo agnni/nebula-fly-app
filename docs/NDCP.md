@@ -10,6 +10,12 @@ Author: Geovanni Lima | 2026-12-03
 6. Stage explicit paths only, commit, push, verify remote SHA. Update handoff, registry, changelog and test evidence in the same milestone. Never force-push or silently overwrite.
 7. Before production: verify environment mapping, private database backup/restore, migration order, regression tests and owner approval. Deploy and smoke-test; rollback code and database independently using reviewed procedures.
 
+## Official domain transition
+
+The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. Domain connection requires its own plan, window and owner approval after V2 migration and Production validation on the existing domain. Follow [the domain transition plan](DEPLOYMENT.md#official-domain-after-v2-validation) for DNS, HTTPS, Auth URLs, redirects, password recovery, continuity of the previous domain and rollback.
+
+Record the settings before the change, approval, tests on both origins and the conditions for retiring the previous domain in the handoff. The V2 cutover is complete on the existing domain. Preserve candidate 04 and the signed RC2 artefact in full. Changes to Cloudflare, Vercel, Supabase Auth and DNS for the domain transition await authorization for that phase.
+
 ## Continuity
 Every new session reads AGENTS.md, HANDOFF.md, PROJECT_STATE.md and this document, then checks live Git state. Handoff records base SHA, latest task, evidence, pending work and exact next action. Public docs contain no secrets or actionable vulnerability details. Keep sensitive operational records privately. Update after each milestone, not just at chat end.
 

@@ -27,3 +27,36 @@ Geovanni Lima approved the consolidated LOCAL candidate visually and functionall
 Before the hosted initialization, the DEV bootstrap passed in an empty local Supabase stack, including the signed migrations, public catalogues, API roles, Auth and session revocation. Hosted Preview still requires separate Vercel environment configuration and authorization.
 
 LOCAL visual polish adds nine default configurator covers and localized measurement help. Geovanni Lima approved the entire LOCAL application, including Academy, Spots, the elevation profile, Fresnel, and the new visual help. Final LOCAL validation passed. The next signed checkpoint can be prepared from the reviewed manifest. DEV publication is held until Vercel Preview and Production have separate Supabase settings and the owner authorizes publication.
+
+## Nebula Fly V2.0 RC2 production readiness history
+
+The owner approved `v2.0.0-rc.2` in LOCAL and approved its Preview visually on desktop and a physical phone. The owner confirmed the Production and Preview variable separation. The private PROD backup was restored and verified offline on 2026-12-04. At this checkpoint, the release still awaited the V1-to-RC2 rehearsal, permissions review and DEV Auth and SMTP acceptance.
+
+
+### RC2 final readiness decision
+
+The approved PROD logical backup provided the schema for an offline synthetic rehearsal. The bridge and its rollback before opening passed, including preservation checks for founder linkage, progress, submissions, rooms and storage metadata. The package added the 18 approved Academy records and preserved the other catalogues. DEV password sign-in, membership and revocation passed. SMTP delivery and authenticated Preview acceptance were still pending at this checkpoint.
+
+The corrected bridge passed isolated PostgREST, GoTrue and Storage HTTP tests. The initial readiness decision was NO-GO while the remaining release controls were being verified.
+
+
+### DEV SMTP release decision
+
+An initial controlled signup returned an SMTP authentication failure. Confirmation, password recovery, an authenticated session and fixture cleanup passed before the Production cutover.
+
+
+### RC2 staged for Production
+
+The owner approved candidate 04 and the restored backup. Remote `main` advanced to signed RC2 `7318262`. The candidate was staged in Production with domain assignment skipped while V1 served the public domain. The owner verified that the candidate read from PROD before separately authorizing the cutover and promotion.
+
+### Official domain acquired
+
+The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. Connection is pending a separate authorized phase after V2 migration and Production validation on the existing domain. See [the deployment plan](DEPLOYMENT.md#official-domain-after-v2-validation).
+
+### V2 live in Production
+
+The signed RC2 deployment at `7318262` is Current on the existing public domain. Production writes opened on 2026-12-04 at 14:23:16 Mexico City time. The independent post-opening SQL checks passed, and the public Academy and Auth health requests returned HTTP 200. The prior-release SQL rollback is unavailable after this opening. Follow the post-opening contingency in the private runbook if needed.
+
+The migration window closed after the owner approved the authenticated Production smoke tests. The database has public writes enabled with zero temporary triggers and auxiliary locks. Independent checks also passed for pilot reads, Storage health and two Realtime WebSocket connections. The signed stable tag `v2.0.0` is published on GitHub and points to the same deployed commit. The domain connection remains a separate phase.
+
+Candidate 04 and the private backups are preserved. The approved recovery point passed isolated restore and verification of all 16 canonical groups before cutover. The remaining work is the [official domain transition](DEPLOYMENT.md#official-domain-after-v2-validation), a separately authorized credential rotation window and a future `package.json` metadata correction. See [handoff](HANDOFF.md#next-authorized-work).

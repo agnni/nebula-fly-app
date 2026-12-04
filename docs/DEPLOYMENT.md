@@ -1,6 +1,10 @@
 # Deployment
 Proposed mapping: develop to preview and DEV database; main to production and PROD database. Actual mapping must be verified before deployment. Require approved release, build, migrations, backup and smoke tests.
 
+## RC2 release preparation history
+
+The owner confirmed separate Vercel settings for Preview and Production and approved RC2 visually in Preview. The logical Production recovery point passed isolated restoration before cutover. DEV Auth and SMTP acceptance and the rehearsal were completed before the production window. See the private release plan for the historical sequence and evidence.
+
 ## RC1 DEV rehearsal
 
 1. Confirm the target is a separately authorized DEV or disposable Supabase project. Use the verified Nebula schema baseline with Auth-managed schemas, Academy, Freestyle and existing private helpers. Restore a schema-only baseline into a disposable environment when required. Keep production data, Auth users, private backups and LOCAL fixtures out of the rehearsal. Compare the baseline against `supabase/bootstrap/rc1_preflight.sql`.
@@ -15,3 +19,20 @@ Proposed mapping: develop to preview and DEV database; main to production and PR
 - Apply only missing RC1 migrations in order, then verify schema, permissions, history and the previous fingerprints. Enroll the verified production founder using FOUNDER_ENROLLMENT.md. Keep the existing regulations in place. Review and authorize separate changes for content; the three media edits were applied in LOCAL only.
 - Deploy the approved application after the database checks. Verify visitor, pilot and administrator access; restore-on-reload; catalogue reads; founder protection; the exercise review path; and healthy weather and regulations. Use rehearsal identities for destructive and negative tests. Do not use real pilots as mutation fixtures.
 - If the application fails, roll back the application independently and prefer retaining compatible safeguards. If database reversal is needed, stop affected writes. Use the captured definitions to reverse only the RC1 changes in reverse order, restoring grants, trigger and hook configuration and reloading PostgREST. Preserve audit and recovery state from since the change in an approved private export. Keep revoked sessions revoked. Recheck counts, permissions and hashes, and reconcile history only after verification. A full database restore requires separate approval and a plan for transactions written since the backup.
+
+
+## Completed V2 production window
+
+The owner authorized private candidate 04 and promoted Production from `main` at `7318262`. The signed stable tag `v2.0.0` points to that deployed commit. Writes first opened at 14:23:16 Mexico City time on 2026-12-04. Post-opening verification and the authenticated smoke tests passed, and the temporary guards and auxiliary locks were released.
+
+The first opening closed the pre-opening SQL rollback path. The private `RUNBOOK_PRODUCTION_V2.md` documents step 50 for separately authorized post-opening containment. Preserve candidate 04, the deployed artefact and the stable tag as release evidence.
+
+## Official domain after V2 validation
+
+The owner acquired `nebulafly.app` through Cloudflare Registrar on the Cloudflare Free plan. V2 is live and validated on `nebula-fly-app.vercel.app`. The next checkpoint is approval of a separate domain window and a read-only inventory of current routing, DNS and Production Auth settings. Begin changes after the owner approves the inventory and the rollback plan.
+
+1. Inventory the existing production domain, Vercel aliases, DNS records and Production Auth URL settings so they can be restored. Confirm the canonical host and whether `www.nebulafly.app` will be supported.
+2. In the domain window, associate the new host with the validated V2 Production deployment in Vercel. Use the DNS records Vercel specifies for that project and preserve unrelated records. Verify public DNS resolution and a valid HTTPS certificate for every host in use before changing canonical redirects or Auth URLs. Verify HTTP redirects to HTTPS. [Vercel domain setup](https://vercel.com/docs/domains/working-with-domains/add-a-domain)
+3. Configure the Supabase Auth Production Site URL for the official HTTPS origin and allow the exact redirect destinations needed on both origins during the transition. Review callback URLs, email templates and any enabled OAuth providers. Test sign-in, sign-up confirmation and password recovery through email delivery, link opening, password update and sign-in with the new password. RC2 requests password recovery using the current browser origin, so test both hosts with authorized test identities. [Supabase Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+4. Keep the previous domain serving V2 over HTTPS during the transition. Validate old links and session behavior on both origins before enabling redirects. Preserve paths and needed query parameters on ordinary redirects and keep Auth and recovery destinations functional while previously issued links can still be used. Use temporary redirects first for routes verified to be safe. Set the transition period and approve any permanent redirects or retirement after validating both origins.
+5. If DNS, HTTPS, Auth or recovery validation fails, restore the previous domain routing and Auth URL settings from the inventory, then verify access and recovery there. Handle this rollback within the domain phase.
