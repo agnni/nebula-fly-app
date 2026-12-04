@@ -121,3 +121,9 @@ DEV SMTP confirmation and recovery acceptance were completed. The first Producti
 - **Package metadata.** Update `package.json` from `2.0.0-rc.1` in a separately approved development change. The deployed artefact and stable tag remain the evidence of this release.
 
 V2 closeout is complete. [The room exit observation](ROADMAP.md#v3-observations) is recorded for future review. V3 implementation has no approval in this milestone.
+
+### Optional GA4 handoff
+
+The owner approved signed publication of the GA4 integration on `develop`, based on `bb11f14`, and confirmed that both Vercel variables are scoped to Production. The Measurement Protocol secret was rotated and saved as Sensitive. The live V2 release stays at `7318262` during this milestone.
+
+Next, review the exact `main` to `develop` comparison and obtain approval for the integration and Production Staged build. Confirm automatic production domain assignment is disabled, and prepare and approve a rate limit scoped to `POST /api/analytics`. Follow the [GA4 release procedure](ANALYTICS.md#production-staging-and-promotion) for the separate promotion decision, public smoke checks and rollback.

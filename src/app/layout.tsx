@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import LanguageProvider from './components/LanguageProvider';
+import AnalyticsConsent from './components/AnalyticsConsent';
+import { analyticsConfig } from './lib/analyticsConfig';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -31,7 +33,10 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col">
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          {children}
+          <AnalyticsConsent enabled={analyticsConfig() !== null} />
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -1,6 +1,8 @@
 # Deployment
 Proposed mapping: develop to preview and DEV database; main to production and PROD database. Actual mapping must be verified before deployment. Require approved release, build, migrations, backup and smoke tests.
 
+For the optional GA4 integration, use the [analytics configuration and disable procedure](ANALYTICS.md) during a separately approved application release.
+
 ## RC2 release preparation history
 
 The owner confirmed separate Vercel settings for Preview and Production and approved RC2 visually in Preview. The logical Production recovery point passed isolated restoration before cutover. DEV Auth and SMTP acceptance and the rehearsal were completed before the production window. See the private release plan for the historical sequence and evidence.

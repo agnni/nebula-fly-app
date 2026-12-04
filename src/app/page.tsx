@@ -1960,6 +1960,7 @@ export default function NebulaFlyHome() {
               return (
                 <button
                   key={nav.id}
+                  data-nebula-analytics-module={nav.id}
                   onClick={() => navigateToModule(nav.id)}
                   className={`flex min-h-[30px] shrink-0 items-center gap-1 rounded-full px-1.5 2xl:px-2 py-1 text-[11px] font-extrabold whitespace-nowrap transition ${
                     isActive
@@ -3953,6 +3954,7 @@ export default function NebulaFlyHome() {
             return (
               <button
                 key={item.id}
+                data-nebula-analytics-module={item.id}
                 onClick={() => navigateToModule(item.id)}
                 className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-extrabold transition-all ${
                   active
@@ -4016,6 +4018,7 @@ export default function NebulaFlyHome() {
                 return (
                   <button
                     key={item.id}
+                    data-nebula-analytics-module={item.id}
                     onClick={() => navigateToModule(item.id)}
                     className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-all ${
                       active

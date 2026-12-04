@@ -3,6 +3,8 @@ Engineering, knowledge and flight tools for FPV pilots. Created by Geovanni Lima
 
 The official Production domain for Nebula Fly v2.0.0 is [nebulafly.app](https://nebulafly.app). The [Vercel address](https://nebula-fly-app.vercel.app) remains operational as a fallback.
 
+See [optional analytics](docs/ANALYTICS.md) for consent, privacy and release controls.
+
 ## Development
 Install dependencies with `npm ci`, configure environment variables privately, then `npm run dev`. Run `npm run lint`, `npx tsc --noEmit` and `npm run build` before approval. See [NDCP](docs/NDCP.md), [handoff](docs/HANDOFF.md) and [module registry](docs/MODULE_REGISTRY.md).
 

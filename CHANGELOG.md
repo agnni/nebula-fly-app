@@ -1,5 +1,10 @@
 # Changelog
 
+## Nebula Fly V2 · Analítica opcional en develop
+
+- Añadida analítica básica de GA4 para el dominio oficial con consentimiento explícito ES/EN y retirada desde el aviso de privacidad. Registra visitas y aperturas de módulos públicos con una carga fija y sin datos de cuentas ni ubicaciones precisas.
+- El envío de servidor por Measurement Protocol deniega el uso publicitario. La integración queda pendiente de autorización para `main` y promoción en Vercel.
+
 ## Nebula Fly v2.0.0 · 2026-12-04
 
 - Publicada en producción la compilación firmada de `7318262` en el dominio existente. La etiqueta estable firmada `v2.0.0` está publicada en GitHub y apunta a esa compilación. Se conservaron los perfiles históricos y el progreso.
