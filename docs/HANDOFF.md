@@ -124,6 +124,6 @@ V2 closeout is complete. [The room exit observation](ROADMAP.md#v3-observations)
 
 ### Optional GA4 handoff
 
-The owner approved signed publication of the GA4 integration on `develop`, based on `bb11f14`, and confirmed that both Vercel variables are scoped to Production. The Measurement Protocol secret was rotated and saved as Sensitive. The live V2 release stays at `7318262` during this milestone.
+The owner confirmed that both Vercel variables are scoped to Production. The Measurement Protocol secret was rotated and saved as Sensitive. The signed GA4 integration at `ad73b5f` reached `main` by fast-forward and the owner promoted that exact deployment after checking the live Firewall rule. Both public domains now serve `ad73b5f`. Keep `7318262` available for Instant Rollback and preserve the signed `v2.0.0` tag.
 
-Next, review the exact `main` to `develop` comparison and obtain approval for the integration and Production Staged build. Confirm automatic production domain assignment is disabled, and prepare and approve a rate limit scoped to `POST /api/analytics`. Follow the [GA4 release procedure](ANALYTICS.md#production-staging-and-promotion) for the separate promotion decision, public smoke checks and rollback.
+The Production smoke passed, including both event names in the GA4 property and HTTP 429 at the configured Firewall threshold. See [Production verification](ANALYTICS.md#production-verification) for the results. Use the [GA4 release procedure](ANALYTICS.md#production-staging-and-promotion) for rollback.

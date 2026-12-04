@@ -65,6 +65,6 @@ Candidate 04 and the private backups are preserved. The approved recovery point 
 
 The owner canceled removal of the dedicated Production test pilot. The profile and linked Auth account remain active with the ordinary pilot role. The pilot's room memberships and associated records are retained. The domain transition and V2 closeout are complete. The discrepancy observed after leaving a test room is recorded for future V3 review. See [the roadmap observation](ROADMAP.md#v3-observations).
 
-### Optional GA4 on develop
+### Optional GA4 live in Production
 
-The V2 integration adds bilingual consent and two privacy-filtered events on the official Production origin. The owner confirmed the two Production-only Vercel variables and the rotation of the Sensitive Measurement Protocol secret. Git integration into `main`, the Production Staged build and promotion are pending. Continue with the [GA4 release procedure](ANALYTICS.md#production-staging-and-promotion). No database change is involved.
+The owner promoted the signed `ad73b5f` deployment from `main` after confirming the published Firewall rule for the official analytics endpoint. Both domains serve the same current build. Analytics runs only on the official domain after explicit consent. The previous deployment at `7318262` remains available for Instant Rollback and the signed `v2.0.0` tag continues to point to it. No database change was involved. See [Production verification](ANALYTICS.md#production-verification) for the browser, firewall and GA4 report checks.

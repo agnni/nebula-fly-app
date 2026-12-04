@@ -4,7 +4,7 @@ Analytics is available only from `https://nebulafly.app` on a Vercel Production 
 
 The browser sends a first-party request after consent. The server sends only `page_view` once per loaded document and `module_open` for a fixed list of public navigation buttons. The outgoing page location and title are always `https://nebulafly.app/` and `Nebula Fly`. The server builds the payload from fixed fields and a random analytics identifier. It excludes the browser referrer and IP address, query strings, fragments, Auth and invitation data, pilot identifiers, account UUIDs, emails and coordinates. There are no Google scripts, Google cookies or Tag Manager. Each outbound request denies advertising data use and ad personalization. [Google Measurement Protocol reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference)
 
-This integration uses the GA4 web stream for basic event counts. It does not collect attribution, device or location metrics or send session and engagement metadata. Google describes Measurement Protocol as a supplement to automatic tagging, so standard session and Realtime reports can be incomplete. Use event counts to validate this setup. [Google Measurement Protocol overview](https://developers.google.com/analytics/devguides/collection/protocol/ga4)
+This integration uses the GA4 web stream for basic event counts. It omits attribution, device and location metrics. It also omits the session and engagement metadata needed for reliable active-user counts. Google describes Measurement Protocol as a supplement to automatic tagging, so use event counts to validate this setup. [Google Measurement Protocol overview](https://developers.google.com/analytics/devguides/collection/protocol/ga4)
 
 ## Configure for an approved release
 
@@ -31,9 +31,17 @@ The owner confirmed that both variables are set only for Production and that the
 - Verify localhost, DEV, Preview and the fallback domain send zero events, even with a stored `accepted` value. Verify the endpoint rejects cross-origin requests and unsupported input. Run `npx tsc --noEmit` and `npm run build` before proposing release.
 - After the separately approved production release, verify an authorized consent test appears in the stream's event counts and confirm the test browser can withdraw consent. A successful HTTP response from Google confirms receipt, and report appearance is checked separately.
 
-Local verification passed on 2026-12-04 with Next.js 16.4.6. TypeScript, ESLint and Production and Preview builds passed. Chrome covered consent and withdrawal in ES/EN, a single view per document, the exact outgoing event fields, and inactive analytics on localhost, DEV, Preview and the fallback host. Both synthetic event shapes passed the Google `/debug/mp/collect` validator. The local harness intercepted the production collector, so validation added no events to GA4 reports. Activation and the production report check remain pending approval.
+Local verification passed on 2026-12-04 with Next.js 16.4.6. TypeScript, ESLint and Production and Preview builds passed. Chrome covered consent and withdrawal in ES/EN, a single view per document, the exact outgoing event fields, and inactive analytics on localhost, DEV, Preview and the fallback host. Both synthetic event shapes passed the Google `/debug/mp/collect` validator. The local harness intercepted the production collector, so validation added no events to GA4 reports.
 
 The consolidation passed 17 focused endpoint checks with the Google connection intercepted. These covered same-origin enforcement, strict event and field validation, the declared and streamed size limits, upstream redirection and transport failure. The Production build's browser assets contained neither the secret variable nor its test value.
+
+## Production verification
+
+- On 2026-12-04 the owner promoted `ad73b5f` from `main` and confirmed `7318262` remained available for Instant Rollback. Both public domains returned HTTP 200 and served matching assets from the new build.
+- A clean Chrome session generated zero analytics requests before consent, after rejecting and reloading, after withdrawal, and on the fallback domain even with a stored opt-in. Consenting produced one `page_view` and opening an allowed module produced one `module_open` in the completed smoke. Both collector requests returned HTTP 204. Chrome made no requests to Google analytics or advertising endpoints.
+- The owner verified the published Firewall rule matches `POST /api/analytics` on `nebulafly.app` with all conditions combined by AND. In Production, 60 empty requests from one source received HTTP 404 and the next received HTTP 429. The requests could not generate events. Home and the fallback endpoint stayed outside the limit.
+- The read-only smoke opened Workshop & Academy and confirmed HTTP 200 for the public Academy catalogue on both origins. No database writes were made.
+- The owner confirmed `page_view` and `module_open` in the Realtime overview for Nebula Fly — Web App. The active users count was zero during this observation. The integration measures the two event counts without sending session or engagement metadata. [GA4 Measurement Protocol reference](https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference)
 
 ## Disable
 
