@@ -60,3 +60,7 @@ The signed RC2 deployment at `7318262` is Current on the existing public domain.
 The migration window closed after the owner approved the authenticated Production smoke tests. The database has public writes enabled with zero temporary triggers and auxiliary locks. Independent checks also passed for pilot reads, Storage health and two Realtime WebSocket connections. The signed stable tag `v2.0.0` is published on GitHub and points to the same deployed commit.
 
 Candidate 04 and the private backups are preserved. The approved recovery point passed isolated restore and verification of all 16 canonical groups before cutover. The remaining work is a separately authorized credential rotation window and a future `package.json` metadata correction. Any change to the fallback domain requires separate approval. See [handoff](HANDOFF.md#next-authorized-work).
+
+### V2 transition closeout
+
+The owner canceled removal of the dedicated Production test pilot. The profile and linked Auth account remain active with the ordinary pilot role. The pilot's room memberships and associated records are retained. The domain transition and V2 closeout are complete. The discrepancy observed after leaving a test room is recorded for future V3 review. See [the roadmap observation](ROADMAP.md#v3-observations).

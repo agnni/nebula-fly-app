@@ -145,3 +145,5 @@ The exact fast-forward from V1 to signed RC2 succeeded. Vercel reported a succes
 | Authenticated room | The owner confirmed that the functional Realtime room test passed between `nebulafly.app` and `nebula-fly-app.vercel.app`. |
 
 The repository review found the previous host in operational documentation. The application uses the current browser origin for password recovery, with no hardcoded dependency on the previous host. The previous host remains a live fallback.
+
+The owner retained the dedicated Production test account. A read-only check verified its exact Auth link and ordinary pilot role. Room memberships and associated records were preserved. The exit discrepancy is captured as a future [V3 observation](ROADMAP.md#v3-observations).

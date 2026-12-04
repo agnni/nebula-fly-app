@@ -9,6 +9,8 @@ If DNS, TLS, routing, confirmation or password recovery fails on the official do
 
 ## Controlled test account removal
 
+The owner canceled removal of the designated Production pilot and retained the account for functional testing with ordinary pilot permissions. Preserve its Auth account, profile and associated room records. Keep the identity and evidence private. The following safeguards apply to any future removal that receives separate approval.
+
 Identify the test profile by its pilot UUID and its exact Auth link, and keep both UUIDs and the row inventory in private evidence. Require explicit approval for that identity and each class of records before deletion. Inventory Auth sessions and identities, profile dependencies, room membership and shared room state, Storage and retained audit records. A single account can have dependencies owned by other pilots.
 
 Recheck the scope and create a verified private recovery point before any deletion. Compare the other pilots' Auth links, XP, ranking and progress before and after the approved cleanup. Keep P001 and all other pilots outside the deletion scope. Preserve shared room data and administrative audit records. Stop if any dependency changed, belongs to someone else or cannot be attributed to the test. Recover individual records from a verified private copy only after approval and reconcile changes since the snapshot before considering a full restore.

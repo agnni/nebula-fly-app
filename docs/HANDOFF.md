@@ -116,6 +116,8 @@ DEV SMTP confirmation and recovery acceptance were completed. The first Producti
 ### Next authorized work
 
 - **Domain.** Keep `nebula-fly-app.vercel.app` serving V2 as a fallback. Use the [recovery protocol](RECOVERY.md#production-domain-fallback) for routing or Auth regressions. Any future redirect or retirement of the fallback requires separate approval.
-- **Test-account cleanup.** Review the private dependency inventory and obtain approval for the exact identity and records before removal. Preserve P001, all other pilots, their progress and the audit trail. Follow the [cleanup recovery protocol](RECOVERY.md#controlled-test-account-removal).
+- **Production test pilot.** The owner canceled removal and designated this account for functional testing in Production with the ordinary pilot role. Preserve the linked Auth account, profile, rooms and associated records. Keep the identity and inventory private. Use the account only for authorized tests.
 - **Credential rotation.** PostgreSQL credential rotation and TLS verification were confirmed before the cutover. Schedule the next rotation as separate authorized maintenance. Inventory privileged PostgreSQL, service and SMTP credentials and affected consumers, verify access after each applicable rotation, and keep secret material in private storage.
 - **Package metadata.** Update `package.json` from `2.0.0-rc.1` in a separately approved development change. The deployed artefact and stable tag remain the evidence of this release.
+
+V2 closeout is complete. [The room exit observation](ROADMAP.md#v3-observations) is recorded for future review. V3 implementation has no approval in this milestone.

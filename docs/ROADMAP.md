@@ -17,6 +17,10 @@ Preserve existing RLS, Auth and server-side authorization controls. Review sessi
 
 These priorities are provisional and subject to user feedback and field testing. Each proposal requires separate implementation approval.
 
+### V3 observations
+
+- **Room exit and membership.** During a V2 functional test, the interface returned to individual mode after a reported room exit, while a read-only review still found membership and board entries in two rooms. One room was closed. Reproduce the exit against the intended room and verify the final membership and board state. The cause and expected closed-room behavior remain to be established. Review is deferred to a separately authorized V3 milestone.
+
 ### P1
 
 - **Nebula Offline & Sync Engine** adds a PWA, Service Worker, IndexedDB, activity persistence, a synchronization queue, retries, duplicate prevention, per-user isolation and server-side XP validation.

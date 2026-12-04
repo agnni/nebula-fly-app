@@ -6,6 +6,7 @@
 - Verificados Academia, la cuenta fundadora P001, XP, rangos, progreso, Admin V2 y la comunicación Realtime entre clientes autorizados. Las comprobaciones públicas de Auth y Storage respondieron correctamente.
 - Las escrituras se abrieron a las 14:23:16, hora de Ciudad de México. Se retiraron las guardas temporales y se liberaron los bloqueos de la ventana.
 - `nebulafly.app` quedó activo como dominio oficial de producción. El propietario confirmó el acceso en PC y móvil, las ocho pruebas de autenticación y la prueba funcional de Realtime entre ambos dominios. El alias anterior de Vercel sigue operativo como respaldo directo.
+- Se conservó el piloto dedicado a pruebas funcionales en producción con su rol convencional. La observación sobre la salida de salas quedó registrada para V3.
 
 ## Consolidación final LOCAL posterior a RC1 · 2026-12-03
 
